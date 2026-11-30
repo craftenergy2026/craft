@@ -7518,12 +7518,15 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
   const text = React.useMemo(() => {
     const M = stats.members || {};
     const names = reportNames(branch, M);
-    const sum = (k) => names.reduce((a, n) => a + ((M[n] && Number(M[n][k])) || 0), 0);
     const tgt = (k) => names.reduce((a, n) => a + ((targets[n] && Number(targets[n][k])) || 0), 0);
-    const keiyaku = sum("keiyaku"), kanko = sum(kankoKey), sales = sum("sales");
+    /* 合計は、全社ダッシュボードと同じ集計（base）から取ります。
+       名簿を一人ずつ足すと、名簿から外れた人のぶんがずれるためです。 */
+    const B = stats.base || {};
+    const n0 = (k) => Number(B[k] || 0);
+    const keiyaku = n0("keiyaku"), kanko = n0(kankoKey), sales = n0("sales");
     /* もう一方の数え方。報告に併記して、見る人が迷わないようにします */
-    const kankoOther = sum(kankoKey === "kankoDone" ? "kanko" : "kankoDone");
-    const apo = sum("apo"), shodan = sum("shodan");
+    const kankoOther = n0(kankoKey === "kankoDone" ? "kanko" : "kankoDone");
+    const apo = n0("apo"), shodan = n0("shodan");
     const tKanko = manual.kanko != null ? manual.kanko : (BRANCH_GOAL.kanko != null ? BRANCH_GOAL.kanko : tgt("kanko"));
     const tApo    = manual.apo    != null ? manual.apo    : tgt("apo");
     const tShodan = manual.shodan != null ? manual.shodan : tgt("shodan");
@@ -7739,7 +7742,9 @@ function carryOver(prevBody) {
 function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }) {
   const M = stats.members || {};
   const names = reportNames(branch, M);
-  const sum = (k) => names.reduce((a, n) => a + ((M[n] && Number(M[n][k])) || 0), 0);
+  /* 合計は、全社ダッシュボードと同じ集計（base）から取ります */
+  const B = stats.base || {};
+  const sum = (k) => Number(B[k] || 0);
   const tgt = (k) => (manual[k] != null ? Number(manual[k])
     : (k === "kanko" && BRANCH_GOAL.kanko != null) ? BRANCH_GOAL.kanko
     : names.reduce((a, n) => a + ((targets[n] && Number(targets[n][k])) || 0), 0));
@@ -7918,8 +7923,10 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
 
   const text = React.useMemo(() => {
     const M = stats.members || {};
-    const names = membersIn(branch).map((m) => m.name);
-    const sum = (k) => names.reduce((a, n) => a + ((M[n] && Number(M[n][k])) || 0), 0);
+    const names = reportNames(branch, M);
+    /* 合計は、全社ダッシュボードと同じ集計（base）から取ります */
+    const B = stats.base || {};
+    const sum = (k) => Number(B[k] || 0);
     const tgt = (k) => (manual[k] != null ? Number(manual[k])
       : (k === "kanko" && BRANCH_GOAL.kanko != null) ? BRANCH_GOAL.kanko
       : names.reduce((a, n) => a + ((targets[n] && Number(targets[n][k])) || 0), 0));
@@ -7929,16 +7936,18 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
 
     const sales = sum("sales"), tSales = tgt("sales") || (goal.sales || 0);
     const apo = sum("apo"), tApo = tgt("apo");
-    const shodan = sum("shodan"), keiyaku = sum("keiyaku"), kanko = sum("kanko");
+    const shodan = sum("shodan"), keiyaku = sum("keiyaku");
+    /* 完工は実際に完工した数。契約ベース（完工見込み含む）は併記します */
+    const kanko = sum("kankoDone"), kankoMikomi = sum("kanko");
     const shukkin = sum("shukkin"), tShukkin = tgt("shukkin");
     const apoRate = pct(shodan, apo), kankoRate = pct(kanko, shodan);
     const apoOk = ok(shodan, apo, goal.shodanApoRate), kankoOk = ok(kanko, shodan, goal.shodanKankoRate);
 
     const w = (stats.weeks || []).find((x) => x.start === week) || {};
     const wApoRate = pct(w.shodan || 0, w.apo || 0);
-    const wKankoRate = pct(w.kanko || 0, w.shodan || 0);
+    const wKankoRate = pct(w.kankoDone || 0, w.shodan || 0);
     const wApoOk = ok(w.shodan || 0, w.apo || 0, goal.shodanApoRate);
-    const wKankoOk = ok(w.kanko || 0, w.shodan || 0, goal.shodanKankoRate);
+    const wKankoOk = ok(w.kankoDone || 0, w.shodan || 0, goal.shodanKankoRate);
 
     const d = new Date(date + "T00:00:00");
     const head = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 | 幹部会議`;
@@ -7956,11 +7965,12 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
       `* 【${month}月 月間進捗】`,
       `   * 月間売上目標： ${Number(sales).toLocaleString("ja-JP")}円${tSales ? `（達成率 ${pct(sales, tSales)}%）` : ""}`,
       `   * 月間アポ獲得目標： ${apo} / ${tApo}件（達成率 ${pct(apo, tApo)}%${tShukkin ? ` ※出勤進捗 ${pct(shukkin, tShukkin)}%` : ""}）`,
-      `   * 実績数値： 商談 ${shodan}件 ｜ 契約 ${keiyaku}件 ｜ 完工 ${kanko}件`,
+      `   * 実績数値： 商談 ${shodan}件 ｜ 契約 ${keiyaku}件 ｜ 完工 ${kanko}件` +
+        (kankoMikomi > kanko ? `（完工待ち ${kankoMikomi - kanko}件）` : ""),
       `   * 商談アポ率： ${apoRate}% ${mark(apoOk)}（目標${goal.shodanApoRate}%）`,
       `   * 商談完工率： ${kankoRate}% ${mark(kankoOk)}（目標${goal.shodanKankoRate}%）`,
       `* 【直近の週間実績（${w.range || week}）】`,
-      `   * 対応数： ${w.taio || 0} ｜ アポ数： ${w.apo || 0}件 ｜ 商談数： ${w.shodan || 0}件 ｜ 完工数： ${w.kanko || 0}件`,
+      `   * 対応数： ${w.taio || 0} ｜ アポ数： ${w.apo || 0}件 ｜ 商談数： ${w.shodan || 0}件 ｜ 完工数： ${w.kankoDone || 0}件`,
       `   * 1人1日あたり： 対応 ${w.shukkin ? ((w.taio || 0) / w.shukkin).toFixed(1) : "-"} ｜ アポ ${w.shukkin ? ((w.apo || 0) / w.shukkin).toFixed(1) : "-"}（延べ出勤 ${w.shukkin || 0}人日）`,
       `   * 商談アポ率： ${wApoRate}% ${mark(wApoOk)}（判定：${wApoOk ? "OK" : "NG"}）`,
       `   * 商談完工率： ${wKankoRate}% ${mark(wKankoOk)}（判定：${wKankoOk ? "OK" : "NG"}）`,
@@ -8477,7 +8487,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v97</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v98</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

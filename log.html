@@ -547,6 +547,18 @@ const branchOf = (name) =>
 const isFormer = (name) => !MEMBERS.some((m) => m.name === name);
 const alumniIn = (branch) =>
   branch === "all" ? ALUMNI : ALUMNI.filter((a) => a.branch === branch);
+
+/* 報告に使う名簿。全社の数字と合うように、卒業メンバーで
+   その月に実績がある人も入れます（0の人は出しません）。 */
+const reportNames = (branch, members) => {
+  const names = membersIn(branch).map((m) => m.name);
+  alumniIn(branch).forEach((a) => {
+    const v = members[a.name];
+    if (!v) return;
+    if (v.kanko || v.kankoDone || v.apo || v.shodan || v.taio) names.push(a.name);
+  });
+  return names;
+};
 const membersIn = (branch) => (branch === "all" ? MEMBERS : MEMBERS.filter((m) => m.branch === branch));
 
 /* クローザー（商談完工率で評価する人） */
@@ -7475,7 +7487,16 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
   );
   const [copied, setCopied] = React.useState("");
   /* 完工は契約ベースで数えます（キャンセルは営業ログ側でキャンセル登録され、ここから除かれます） */
-  const kankoKey = "kanko";
+  /* 完工の数え方。
+     kankoDone＝実際に完工した数（既定）／kanko＝契約ベース（完工見込みを含む） */
+  const KANKO_KEY = "craft-report-kanko";
+  const [kankoKey, setKankoKey] = React.useState(() => {
+    try { return localStorage.getItem(KANKO_KEY) || "kankoDone"; } catch (e) { return "kankoDone"; }
+  });
+  const pickKanko = (k) => {
+    setKankoKey(k);
+    try { localStorage.setItem(KANKO_KEY, k); } catch (e) {}
+  };
   /* 支店としての月間目標。メンバー目標の合計とは別に決められるようにします */
   const goalKey = `craft-report-goal-${month}`;
   const [manual, setManual] = React.useState(() => {
@@ -7496,10 +7517,12 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
 
   const text = React.useMemo(() => {
     const M = stats.members || {};
-    const names = membersIn(branch).map((m) => m.name);
+    const names = reportNames(branch, M);
     const sum = (k) => names.reduce((a, n) => a + ((M[n] && Number(M[n][k])) || 0), 0);
     const tgt = (k) => names.reduce((a, n) => a + ((targets[n] && Number(targets[n][k])) || 0), 0);
     const keiyaku = sum("keiyaku"), kanko = sum(kankoKey), sales = sum("sales");
+    /* もう一方の数え方。報告に併記して、見る人が迷わないようにします */
+    const kankoOther = sum(kankoKey === "kankoDone" ? "kanko" : "kankoDone");
     const apo = sum("apo"), shodan = sum("shodan");
     const tKanko = manual.kanko != null ? manual.kanko : (BRANCH_GOAL.kanko != null ? BRANCH_GOAL.kanko : tgt("kanko"));
     const tApo    = manual.apo    != null ? manual.apo    : tgt("apo");
@@ -7547,7 +7570,9 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
     return [
       `【${month}月 進捗報告】`,
       `進捗報告ー！🔥${keiyaku}契約`,
-      `${kanko}/${tKanko}完工`,
+      kankoKey === "kankoDone"
+        ? `${kanko}/${tKanko}完工（契約ベースでは${kankoOther}）`
+        : `${kanko}/${tKanko}完工（うち完工済み${kankoOther}）`,
       `月間売上：${yen(sales)}`,
       `月間アポ：${apo}（目標${tApo}）`,
       `月間商談：${shodan}件（目標${tShodan}）`,
@@ -7595,7 +7620,27 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
           ))}
         </select>
         <span className="text-xs text-slate-500">週間アポの対象週</span>
+        <span className="ml-auto flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+          {[
+            ["kankoDone", "実完工"],
+            ["kanko", "契約ベース"],
+          ].map(([k, label]) => (
+            <button
+              key={k}
+              onClick={() => pickKanko(k)}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                kankoKey === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </span>
       </div>
+      <p className="-mt-3 mb-6 text-xs text-slate-400">
+        完工の数え方：<b className="text-slate-600">実完工</b>は完工の登録がある件数、
+        <b className="text-slate-600">契約ベース</b>はキャンセルされていない契約すべて（完工見込みを含む）です。
+      </p>
 
       <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <p className="mb-3 text-xs font-semibold tracking-wide text-slate-500">支店の月間目標（空欄ならメンバー目標の合計）</p>
@@ -7693,7 +7738,7 @@ function carryOver(prevBody) {
 /* 今の数字から、話し合うべき項目の仮案を作ります */
 function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }) {
   const M = stats.members || {};
-  const names = membersIn(branch).map((m) => m.name);
+  const names = reportNames(branch, M);
   const sum = (k) => names.reduce((a, n) => a + ((M[n] && Number(M[n][k])) || 0), 0);
   const tgt = (k) => (manual[k] != null ? Number(manual[k])
     : (k === "kanko" && BRANCH_GOAL.kanko != null) ? BRANCH_GOAL.kanko
@@ -7702,7 +7747,9 @@ function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }
   const r1 = (v) => v.toFixed(1);
 
   const apo = sum("apo"), tApo = tgt("apo");
-  const shodan = sum("shodan"), kanko = sum("kanko"), tKanko = tgt("kanko");
+  /* 完工は、実際に完工した数で見ます。契約ベース（完工見込み含む）は参考に添えます */
+  const shodan = sum("shodan"), kanko = sum("kankoDone"), tKanko = tgt("kanko");
+  const kankoKeiyaku = sum("kanko");
   const shukkin = sum("shukkin"), tShukkin = tgt("shukkin");
   const apoRate = rate(shodan, apo), kankoRate = rate(kanko, shodan);
 
@@ -7738,8 +7785,12 @@ function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }
   /* 完工のビハインド */
   if (tKanko > 0 && kanko < tKanko) {
     const needSho = goal.shodanKankoRate > 0 ? Math.ceil((tKanko - kanko) / (goal.shodanKankoRate / 100)) : 0;
-    add(`完工が ${kanko}/${tKanko}件。残り ${tKanko - kanko}件`,
-        `目標の商談完工率${goal.shodanKankoRate}%なら、あと商談 ${needSho}件 が必要。どのアポから作るかを決める`);
+    const machi = Math.max(0, kankoKeiyaku - kanko);
+    add(`完工が ${kanko}/${tKanko}件。残り ${tKanko - kanko}件` +
+        (machi > 0 ? `（契約済みで完工待ちが ${machi}件）` : ""),
+        machi > 0
+          ? `完工待ちの ${machi}件 を今月中に着地させられるか、1件ずつ確認する。足りない分は、目標の商談完工率${goal.shodanKankoRate}%で商談 ${needSho}件 が必要`
+          : `目標の商談完工率${goal.shodanKankoRate}%なら、あと商談 ${needSho}件 が必要。どのアポから作るかを決める`);
   }
   /* 前週との比較 */
   if (prevW && prevW.shukkin > 0 && w.shukkin > 0) {
@@ -7761,7 +7812,7 @@ function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }
 
   /* 目標に対して遅れているメンバー */
   const behind = names
-    .map((n) => ({ n, g: (targets[n] && Number(targets[n].kanko)) || 0, v: (M[n] && Number(M[n].kanko)) || 0,
+    .map((n) => ({ n, g: (targets[n] && Number(targets[n].kanko)) || 0, v: (M[n] && Number(M[n].kankoDone)) || 0,
                    apo: (M[n] && Number(M[n].apo)) || 0, ta: (targets[n] && Number(targets[n].apo)) || 0 }))
     .filter((x) => x.g > 0 && x.v === 0)
     .sort((a, b) => (b.ta ? b.apo / b.ta : 0) - (a.ta ? a.apo / a.ta : 0))
@@ -8426,7 +8477,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v96</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v97</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

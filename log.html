@@ -3678,7 +3678,7 @@ function Dashboard({ excl, setExcl, showBanner, onOpenModal, onGoMishodan, stats
                 { label: `${month}月のアポ数`, value: md.apo, unit: "件", icon: CalendarDays, sub: `目標 ${teamTarget.apo} 件` },
                 { label: `${month}月の商談数`, value: md.shodan, unit: "件", icon: Users, sub: `うち未商談 ${mishodan} 件` },
                 { label: "有効商談数", value: yuko, unit: "件", icon: Briefcase, sub: "未商談を差し引いた実数" },
-                { label: `${month}月の完工数`, value: md.kanko, unit: "件", icon: CheckCircle2, sub: `うち完工済み ${stats.kankoDone} 件${stats.cancelKanko > 0 ? `／キャンセル −${stats.cancelKanko} 件` : ""}` },
+                { label: `${month}月の完工数`, value: md.kanko, unit: "件", icon: CheckCircle2, sub: `うち完工済み ${stats.kankoDone} 件${stats.cancelKanko > 0 ? `／キャンセル ${stats.cancelKanko} 件は差し引き済み` : ""}` },
               ].map((k) => (
                 <Card key={k.label} className="p-5 sm:p-6">
                   <div className="flex items-center justify-between">
@@ -7491,7 +7491,7 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
      kankoDone＝実際に完工した数（既定）／kanko＝契約ベース（完工見込みを含む） */
   const KANKO_KEY = "craft-report-kanko";
   const [kankoKey, setKankoKey] = React.useState(() => {
-    try { return localStorage.getItem(KANKO_KEY) || "kankoDone"; } catch (e) { return "kankoDone"; }
+    try { return localStorage.getItem(KANKO_KEY) || "kanko"; } catch (e) { return "kanko"; }
   });
   const pickKanko = (k) => {
     setKankoKey(k);
@@ -7753,8 +7753,8 @@ function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }
 
   const apo = sum("apo"), tApo = tgt("apo");
   /* 完工は、実際に完工した数で見ます。契約ベース（完工見込み含む）は参考に添えます */
-  const shodan = sum("shodan"), kanko = sum("kankoDone"), tKanko = tgt("kanko");
-  const kankoKeiyaku = sum("kanko");
+  const shodan = sum("shodan"), kanko = sum("kanko"), tKanko = tgt("kanko");
+  const kankoZumi = sum("kankoDone");
   const shukkin = sum("shukkin"), tShukkin = tgt("shukkin");
   const apoRate = rate(shodan, apo), kankoRate = rate(kanko, shodan);
 
@@ -7790,11 +7790,11 @@ function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }
   /* 完工のビハインド */
   if (tKanko > 0 && kanko < tKanko) {
     const needSho = goal.shodanKankoRate > 0 ? Math.ceil((tKanko - kanko) / (goal.shodanKankoRate / 100)) : 0;
-    const machi = Math.max(0, kankoKeiyaku - kanko);
+    const machi = Math.max(0, kanko - kankoZumi);
     add(`完工が ${kanko}/${tKanko}件。残り ${tKanko - kanko}件` +
-        (machi > 0 ? `（契約済みで完工待ちが ${machi}件）` : ""),
+        (machi > 0 ? `（うち工事待ちが ${machi}件）` : ""),
         machi > 0
-          ? `完工待ちの ${machi}件 を今月中に着地させられるか、1件ずつ確認する。足りない分は、目標の商談完工率${goal.shodanKankoRate}%で商談 ${needSho}件 が必要`
+          ? `工事待ちの ${machi}件 を今月中に着地させられるか、1件ずつ確認する。足りない分は、目標の商談完工率${goal.shodanKankoRate}%で商談 ${needSho}件 が必要`
           : `目標の商談完工率${goal.shodanKankoRate}%なら、あと商談 ${needSho}件 が必要。どのアポから作るかを決める`);
   }
   /* 前週との比較 */
@@ -7817,7 +7817,7 @@ function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }
 
   /* 目標に対して遅れているメンバー */
   const behind = names
-    .map((n) => ({ n, g: (targets[n] && Number(targets[n].kanko)) || 0, v: (M[n] && Number(M[n].kankoDone)) || 0,
+    .map((n) => ({ n, g: (targets[n] && Number(targets[n].kanko)) || 0, v: (M[n] && Number(M[n].kanko)) || 0,
                    apo: (M[n] && Number(M[n].apo)) || 0, ta: (targets[n] && Number(targets[n].apo)) || 0 }))
     .filter((x) => x.g > 0 && x.v === 0)
     .sort((a, b) => (b.ta ? b.apo / b.ta : 0) - (a.ta ? a.apo / a.ta : 0))
@@ -7935,19 +7935,21 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
     const ok = (a, b, t) => (b > 0 ? (a / b) * 100 >= t : false);
 
     const sales = sum("sales"), tSales = tgt("sales") || (goal.sales || 0);
+    const cancelCount = Number(stats.cancelCount || 0);
     const apo = sum("apo"), tApo = tgt("apo");
     const shodan = sum("shodan"), keiyaku = sum("keiyaku");
-    /* 完工は実際に完工した数。契約ベース（完工見込み含む）は併記します */
-    const kanko = sum("kankoDone"), kankoMikomi = sum("kanko");
+    /* 完工は「キャンセルされていない契約すべて」。
+       そのうち完工の登録が入っている件数は、別に併記します。 */
+    const kanko = sum("kanko"), kankoZumi = sum("kankoDone");
     const shukkin = sum("shukkin"), tShukkin = tgt("shukkin");
     const apoRate = pct(shodan, apo), kankoRate = pct(kanko, shodan);
     const apoOk = ok(shodan, apo, goal.shodanApoRate), kankoOk = ok(kanko, shodan, goal.shodanKankoRate);
 
     const w = (stats.weeks || []).find((x) => x.start === week) || {};
     const wApoRate = pct(w.shodan || 0, w.apo || 0);
-    const wKankoRate = pct(w.kankoDone || 0, w.shodan || 0);
+    const wKankoRate = pct(w.kanko || 0, w.shodan || 0);
     const wApoOk = ok(w.shodan || 0, w.apo || 0, goal.shodanApoRate);
-    const wKankoOk = ok(w.kankoDone || 0, w.shodan || 0, goal.shodanKankoRate);
+    const wKankoOk = ok(w.kanko || 0, w.shodan || 0, goal.shodanKankoRate);
 
     const d = new Date(date + "T00:00:00");
     const head = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 | 幹部会議`;
@@ -7965,12 +7967,12 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
       `* 【${month}月 月間進捗】`,
       `   * 月間売上目標： ${Number(sales).toLocaleString("ja-JP")}円${tSales ? `（達成率 ${pct(sales, tSales)}%）` : ""}`,
       `   * 月間アポ獲得目標： ${apo} / ${tApo}件（達成率 ${pct(apo, tApo)}%${tShukkin ? ` ※出勤進捗 ${pct(shukkin, tShukkin)}%` : ""}）`,
-      `   * 実績数値： 商談 ${shodan}件 ｜ 契約 ${keiyaku}件 ｜ 完工 ${kanko}件` +
-        (kankoMikomi > kanko ? `（完工待ち ${kankoMikomi - kanko}件）` : ""),
+      `   * 実績数値： 商談 ${shodan}件 ｜ 契約 ${keiyaku}件${cancelCount > 0 ? `（キャンセル ${cancelCount}件は差し引き済み）` : ""} ｜ 完工 ${kanko}件` +
+        (kanko > kankoZumi ? `（うち完工済み ${kankoZumi}件・工事待ち ${kanko - kankoZumi}件）` : ""),
       `   * 商談アポ率： ${apoRate}% ${mark(apoOk)}（目標${goal.shodanApoRate}%）`,
       `   * 商談完工率： ${kankoRate}% ${mark(kankoOk)}（目標${goal.shodanKankoRate}%）`,
       `* 【直近の週間実績（${w.range || week}）】`,
-      `   * 対応数： ${w.taio || 0} ｜ アポ数： ${w.apo || 0}件 ｜ 商談数： ${w.shodan || 0}件 ｜ 完工数： ${w.kankoDone || 0}件`,
+      `   * 対応数： ${w.taio || 0} ｜ アポ数： ${w.apo || 0}件 ｜ 商談数： ${w.shodan || 0}件 ｜ 完工数： ${w.kanko || 0}件`,
       `   * 1人1日あたり： 対応 ${w.shukkin ? ((w.taio || 0) / w.shukkin).toFixed(1) : "-"} ｜ アポ ${w.shukkin ? ((w.apo || 0) / w.shukkin).toFixed(1) : "-"}（延べ出勤 ${w.shukkin || 0}人日）`,
       `   * 商談アポ率： ${wApoRate}% ${mark(wApoOk)}（判定：${wApoOk ? "OK" : "NG"}）`,
       `   * 商談完工率： ${wKankoRate}% ${mark(wKankoOk)}（判定：${wKankoOk ? "OK" : "NG"}）`,
@@ -8487,7 +8489,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v98</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v99</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

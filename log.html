@@ -7877,6 +7877,17 @@ const LEADER_KPI = [
 const leaderKpiOf = (m) => LEADER_KPI.find((k) => k.months.indexOf(m) >= 0) || LEADER_KPI[0];
 
 const mdOfIso = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+/* 週のはじめ（土曜）から何日目か */
+const dayIndexInWeek = (md, weekStart) => {
+  const d = new Date(PERIOD.year, monthOf(md) - 1, dayNum(md));
+  const s0 = new Date(PERIOD.year, monthOf(weekStart) - 1, dayNum(weekStart));
+  return Math.round((d - s0) / 86400000);
+};
+/* 週のはじめ（土曜）から n 日後の表示 */
+const mdPlus = (md, n) => {
+  const d = new Date(PERIOD.year, monthOf(md) - 1, dayNum(md) + n);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+};
 /* 既定は今週の火曜（毎週火曜に開く想定） */
 const tuesdayOf = (iso) => {
   const d = new Date(iso + "T00:00:00").getDay();
@@ -7884,10 +7895,14 @@ const tuesdayOf = (iso) => {
 };
 
 /* チームの、ある週の実績。日報と商談から直接数えます */
-function teamWeekAgg(logs, deals, names, weekStart) {
+function teamWeekAgg(logs, deals, names, weekStart, onlyUpTo) {
   const set = new Set(names);
-  const ls = logs.filter((l) => set.has(l.name) && weekStartOf(l.date) === weekStart);
-  const ds = deals.filter((d) => set.has(d.name) && weekStartOf(d.date) === weekStart);
+  /* onlyUpTo を渡すと、その日までの分だけ数えます（会議日の時点までを見るため） */
+  const within = (date) =>
+    weekStartOf(date) === weekStart &&
+    (!onlyUpTo || dayIndexInWeek(date, weekStart) <= dayIndexInWeek(onlyUpTo, weekStart));
+  const ls = logs.filter((l) => set.has(l.name) && within(l.date));
+  const ds = deals.filter((d) => set.has(d.name) && within(d.date));
   const add = (arr, f) => arr.reduce((a, x) => a + f(x), 0);
   const live = ds.filter((d) => d.keiyaku > 0 && !d.cancelled);
   return {
@@ -7947,7 +7962,7 @@ function isRookie(allLogs, name, iso) {
   return first != null && first >= isoAdd(iso, -56);
 }
 
-function leaderDraft({ logs, deals, stats, rosterMeta, weekStart, prevWeekStart, weekEndIso }) {
+function leaderDraft({ logs, deals, stats, rosterMeta, weekStart, prevWeekStart, weekEndIso, upTo }) {
   /* 振り返る週が入っている月で見ます（12/1の会議なら11月の完工） */
   const month = monthOf(weekStart);
   const kpi = leaderKpiOf(month);
@@ -7962,8 +7977,8 @@ function leaderDraft({ logs, deals, stats, rosterMeta, weekStart, prevWeekStart,
   const r1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
 
   const teams = pick.map((t) => {
-    const w = teamWeekAgg(logs, deals, t.members, weekStart);
-    const pw = teamWeekAgg(logs, deals, t.members, prevWeekStart);
+    const w = teamWeekAgg(logs, deals, t.members, weekStart, upTo);
+    const pw = teamWeekAgg(logs, deals, t.members, prevWeekStart, upTo);
     const monthKanko = liveIn(t.members);
     const apoRate = w.apo > 0 ? (w.shodan / w.apo) * 100 : 0;
     const dApo = w.apo - kpi.team.apo;
@@ -8025,6 +8040,16 @@ function leaderDraft({ logs, deals, stats, rosterMeta, weekStart, prevWeekStart,
     return {
       id: agendaUid(),
       name: t.name,
+      nums: {
+        apo: w.apo, apoGoal: kpi.team.apo,
+        sat: w.sat, satGoal: kpi.team.sat,
+        sun: w.sun, sunGoal: kpi.team.sun,
+        shodan: w.shodan, shodanGoal: kpi.team.shodan,
+        apoRate, apoRateGoal: kpi.apoRate,
+        kanko: monthKanko, kankoGoal: kpi.team.kanko,
+        taio: w.taio, shukkin: w.shukkin,
+        dApo: w.apo - pw.apo, dSho: w.shodan - pw.shodan,
+      },
       did: "* （前回決めた改善行動：できたか／数字が変わったか）",
       gap,
       cause: cause.join("\n"),
@@ -8035,7 +8060,7 @@ function leaderDraft({ logs, deals, stats, rosterMeta, weekStart, prevWeekStart,
   });
 
   /* ── 支店のまとめ ── */
-  const bw = teamWeekAgg(logs, deals, MEMBERS.map((m) => m.name), weekStart);
+  const bw = teamWeekAgg(logs, deals, MEMBERS.map((m) => m.name), weekStart, upTo);
   const bKanko = liveIn(MEMBERS.map((m) => m.name));
   const bRate = bw.apo > 0 ? (bw.shodan / bw.apo) * 100 : 0;
   const branchText = [
@@ -8076,18 +8101,33 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
   const [note, setNote] = React.useState("");
   const [copied, setCopied] = React.useState("");
 
-  /* 対象は「先週」。火曜に開くので、ひとつ前の土曜はじまりの週を見ます */
-  const weekStart = weekStartOf(mdOfIso(isoAdd(date, -7)));
-  const prevWeekStart = weekStartOf(mdOfIso(isoAdd(date, -14)));
+  /* 対象は「会議日が入っている週」。火曜に開くと、直前の土日がここに入ります
+     （12/1なら 11/28・11/29）。数字は会議日の時点までで数えます。 */
+  const weekStart = weekStartOf(mdOfIso(date));
+  const prevWeekStart = weekStartOf(mdOfIso(isoAdd(date, -7)));
+  const upTo = mdOfIso(date);
+
+  const build = React.useCallback((iso) => {
+    const wk = weekStartOf(mdOfIso(iso));
+    const pwk = weekStartOf(mdOfIso(isoAdd(iso, -7)));
+    return leaderDraft({
+      logs, deals, stats, rosterMeta,
+      weekStart: wk, prevWeekStart: pwk, weekEndIso: iso, upTo: mdOfIso(iso),
+    });
+  }, [logs, deals, stats, rosterMeta]);
+
+  /* 画面に出す数字は、いつも最新のものを使います */
+  const live = React.useMemo(() => build(date), [build, date]);
 
   const makeDraft = React.useCallback((iso) => {
-    const wk = weekStartOf(mdOfIso(isoAdd(iso, -7)));
-    const pwk = weekStartOf(mdOfIso(isoAdd(iso, -14)));
     const prev = lastLeaderBefore(iso);
-    const d = leaderDraft({ logs, deals, stats, rosterMeta, weekStart: wk, prevWeekStart: pwk, weekEndIso: isoAdd(iso, -2) });
+    const d = build(iso);
     const teams = d.teams.map((t) => ({ ...t, did: leaderCarry(prev && prev.body, t.name) || t.did }));
-    return { draft: { people: LEADER_MEMBERS, week: wk, month: d.month, teams, branch: d.branchText }, from: prev ? prev.date : null };
-  }, [logs, deals, stats, rosterMeta]);
+    return {
+      draft: { people: LEADER_MEMBERS, week: weekStartOf(mdOfIso(iso)), month: d.month, teams, branch: d.branchText },
+      from: prev ? prev.date : null,
+    };
+  }, [build]);
 
   React.useEffect(() => {
     let saved = null;
@@ -8099,7 +8139,7 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
       const { draft, from } = makeDraft(date);
       setBody(draft);
       try { localStorage.setItem(LEADER_KEY(date), JSON.stringify(draft)); } catch (e) {}
-      setNote(from ? `${from} のアジェンダと先週の数字から下書きを作りました` : "先週の数字から下書きを作りました");
+      setNote(from ? `${from} のアジェンダと、直前の土日の数字から下書きを作りました` : "直前の土日の数字から下書きを作りました");
     }
   }, [date, logs, deals]);
 
@@ -8113,13 +8153,13 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
     if (!confirm("今の内容を、新しい下書きで置きかえますか？")) return;
     const { draft, from } = makeDraft(date);
     save(draft);
-    setNote(from ? `${from} のアジェンダと先週の数字から作り直しました` : "先週の数字から作り直しました");
+    setNote(from ? `${from} のアジェンダと、直前の土日の数字から作り直しました` : "直前の土日の数字から作り直しました");
   };
 
   const reviewMonth = body.month || monthOf(weekStart);
   const kpi = leaderKpiOf(reviewMonth);
   const SECTIONS = [
-    ["did", "先週の改善行動（期限までにやれたか／数字が変わったか）"],
+    ["did", "前回の改善行動（期限までにやれたか／数字が変わったか）"],
     ["gap", "目標との差"],
     ["cause", "原因（量・質・体制）"],
     ["growth", "育成の停滞"],
@@ -8132,7 +8172,7 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
     const out = [
       `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 | チームリーダー会議`,
       `参加者: ${body.people || LEADER_MEMBERS}`,
-      `対象週: ${body.week || weekStart} の週（${reviewMonth}月）　｜　${kpi.label}（商談アポ率${kpi.apoRate}%・商談完工率${kpi.kankoRate}%）`,
+      `対象: ${weekStart}（土）・${mdPlus(weekStart, 1)}（日）の実績　｜　${kpi.label}（商談アポ率${kpi.apoRate}%・商談完工率${kpi.kankoRate}%）`,
       ``,
     ];
     (body.teams || []).forEach((t, i) => {
@@ -8172,7 +8212,7 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
         <p className="text-xs font-semibold tracking-[0.18em] text-slate-400">TEAM LEADER MEETING</p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">チームリーダー会議</h1>
         <p className="mt-2 text-sm text-slate-500">
-          毎週火曜。先週の数字から下書きを作ります。直したらそのままコピーして使えます
+          毎週火曜。直前の土日の数字から下書きを作ります。直したらそのままコピーして使えます
         </p>
       </header>
 
@@ -8187,7 +8227,8 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
           />
         </label>
         <span className="text-sm text-slate-600">
-          対象週：<b className="text-slate-900">{body.week || weekStart} の週</b>（{reviewMonth}月として集計）
+          対象：<b className="text-slate-900">{weekStart}（土）・{mdPlus(weekStart, 1)}（日）</b>
+          <span className="ml-1 text-xs text-slate-400">／完工は{reviewMonth}月の累計</span>
         </span>
         <button
           onClick={redraft}
@@ -8211,9 +8252,46 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
         </p>
       </div>
 
-      {(body.teams || []).map((t) => (
+      {(body.teams || []).map((t) => {
+        const n = ((live.teams || []).find((x) => x.name === t.name) || {}).nums;
+        return (
         <Card key={t.id} className="mb-6 p-5 sm:p-6">
           <h3 className="mb-4 text-base font-bold text-slate-900">{t.name}（10分）</h3>
+
+          {n && (
+            <div className="mb-5 rounded-xl bg-slate-50 p-4">
+              <p className="mb-3 text-xs font-semibold text-slate-500">
+                {weekStart}（土）・{mdPlus(weekStart, 1)}（日）の実績　<span className="font-normal text-slate-400">／右の数字は週の目標</span>
+              </p>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {[
+                  { label: "アポ", now: n.apo, goal: n.apoGoal, note: `前週比 ${n.dApo >= 0 ? "+" : ""}${n.dApo}` },
+                  { label: "土", now: n.sat, goal: n.satGoal },
+                  { label: "日", now: n.sun, goal: n.sunGoal },
+                  { label: "商談", now: n.shodan, goal: n.shodanGoal, note: `前週比 ${n.dSho >= 0 ? "+" : ""}${n.dSho}` },
+                  { label: "商談アポ率", now: `${(Math.round(n.apoRate * 10) / 10).toFixed(1)}%`, goal: `${n.apoRateGoal}%`, ok: n.apoRate >= n.apoRateGoal },
+                  { label: `完工（${reviewMonth}月）`, now: n.kanko, goal: n.kankoGoal, note: `あと ${Math.max(0, n.kankoGoal - n.kanko)}` },
+                ].map((k) => {
+                  const hit = k.ok != null ? k.ok : Number(k.now) >= Number(k.goal);
+                  return (
+                    <div key={k.label} className="rounded-lg bg-white p-3 ring-1 ring-slate-200">
+                      <p className="text-[11px] text-slate-500">{k.label}</p>
+                      <p className={`mt-0.5 text-xl font-bold ${hit ? "text-emerald-600" : "text-slate-900"}`}>
+                        {k.now}
+                        <span className="ml-1 text-[11px] font-medium text-slate-400">/ {k.goal}</span>
+                      </p>
+                      {k.note && <p className="mt-0.5 text-[10px] text-slate-400">{k.note}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-3 text-[11px] text-slate-400">
+                延べ出勤 {n.shukkin}人日／対応 {n.taio}件
+                {n.shukkin > 0 && `（1人1日あたり 対応 ${(Math.round((n.taio / n.shukkin) * 10) / 10).toFixed(1)}・アポ ${(Math.round((n.apo / n.shukkin) * 10) / 10).toFixed(1)}）`}
+              </p>
+            </div>
+          )}
+
           <div className="space-y-4">
             {SECTIONS.map(([k, label]) => (
               <label key={k} className="block">
@@ -8228,7 +8306,8 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
             ))}
           </div>
         </Card>
-      ))}
+        );
+      })}
 
       <Card className="mb-6 p-5 sm:p-6">
         <h3 className="mb-3 text-base font-bold text-slate-900">支店まとめ</h3>
@@ -8901,7 +8980,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v100</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v101</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

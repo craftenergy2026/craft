@@ -7849,6 +7849,417 @@ function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }
   return { issueText, extra, nextText: issues.slice(0, 3).map((x, i) => `* ${x.a}`).join("\n") || "* " };
 }
 
+/* ══════════════════════════════════════════
+   チームリーダー会議（毎週火曜・森野のみ）
+   ══════════════════════════════════════════ */
+const LEADER_MEMBERS = "森野・沼口・山﨑";
+const LEADER_TEAMS = ["山﨑チーム", "沼口チーム"];
+const LEADER_KEY = (iso) => `craft-leader-${iso}`;
+
+/* 期ごとのKPI。週のアポは土日の内訳つき。完工は月の数。 */
+const LEADER_KPI = [
+  { label: "12月", months: [12], apoRate: 16.5, kankoRate: 50,
+    team: { apo: 23, sat: 13, sun: 10, shodan: 4, kanko: 8 },
+    branch: { apo: 45, sat: 25, sun: 20, shodan: 7.5, kanko: 16 } },
+  { label: "1〜2月", months: [1, 2], apoRate: 18, kankoRate: 40,
+    team: { apo: 23, sat: 13, sun: 10, shodan: 4, kanko: 7 },
+    branch: { apo: 45, sat: 25, sun: 20, shodan: 8, kanko: 14 } },
+  { label: "Q2（3〜5月）", months: [3, 4, 5], apoRate: 20, kankoRate: 40,
+    team: { apo: 20, sat: 11, sun: 9, shodan: 4, kanko: 7 },
+    branch: { apo: 40, sat: 22, sun: 18, shodan: 8, kanko: 14 } },
+  { label: "Q3（6〜8月）", months: [6, 7, 8], apoRate: 22.5, kankoRate: 40,
+    team: { apo: 18, sat: 10, sun: 8, shodan: 4, kanko: 7 },
+    branch: { apo: 36, sat: 20, sun: 16, shodan: 8, kanko: 14 } },
+  { label: "Q4（9〜11月）", months: [9, 10, 11], apoRate: 25, kankoRate: 40,
+    team: { apo: 16, sat: 9, sun: 7, shodan: 4, kanko: 7 },
+    branch: { apo: 32, sat: 18, sun: 14, shodan: 8, kanko: 14 } },
+];
+const leaderKpiOf = (m) => LEADER_KPI.find((k) => k.months.indexOf(m) >= 0) || LEADER_KPI[0];
+
+const mdOfIso = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+/* 既定は今週の火曜（毎週火曜に開く想定） */
+const tuesdayOf = (iso) => {
+  const d = new Date(iso + "T00:00:00").getDay();
+  return isoAdd(iso, d === 0 ? -5 : 2 - d);
+};
+
+/* チームの、ある週の実績。日報と商談から直接数えます */
+function teamWeekAgg(logs, deals, names, weekStart) {
+  const set = new Set(names);
+  const ls = logs.filter((l) => set.has(l.name) && weekStartOf(l.date) === weekStart);
+  const ds = deals.filter((d) => set.has(d.name) && weekStartOf(d.date) === weekStart);
+  const add = (arr, f) => arr.reduce((a, x) => a + f(x), 0);
+  const live = ds.filter((d) => d.keiyaku > 0 && !d.cancelled);
+  return {
+    apo: add(ls, (l) => num(l.apo)),
+    sat: add(ls.filter((l) => l.dow === "土"), (l) => num(l.apo)),
+    sun: add(ls.filter((l) => l.dow === "日"), (l) => num(l.apo)),
+    taio: add(ls, (l) => num(l.taio)),
+    shukkin: ls.filter((l) => num(l.taio) + num(l.apu) + num(l.apo) + itemsOf(l).length > 0).length,
+    shodan: ds.length,
+    kanko: live.length,
+    logs: ls,
+  };
+}
+
+/* フェーズの通過率。インターホン→フロント→対象確認→ニーズ→アプ→アポ の各段階 */
+const PHASE_STEPS = [
+  ["phInter", "phFront", "インターホン→フロント"],
+  ["phFront", "phTarget", "フロント→対象確認"],
+  ["phTarget", "phNeeds", "対象確認→ニーズ"],
+  ["phNeeds", "phApu", "ニーズ→アプ"],
+  ["phApu", "phApo", "アプ→アポ"],
+];
+function phaseRates(ls, names) {
+  const set = new Set(names);
+  const mine = ls.filter((l) => set.has(l.name));
+  const tot = (k) => mine.reduce((a, l) => a + num(l[k]), 0);
+  return PHASE_STEPS.map(([from, to, label]) => {
+    const f = tot(from);
+    return { label, from: f, to: tot(to), rate: f > 0 ? tot(to) / f : null };
+  });
+}
+/* チームの通過率とくらべて、いちばん見劣りする段階。
+   差が小さいときは返しません（全員に印が付かないように） */
+function weakStep(ls, name, teamNames) {
+  const mine = phaseRates(ls, [name]);
+  const team = phaseRates(ls, teamNames);
+  let worst = null;
+  mine.forEach((m, i) => {
+    const t = team[i];
+    if (m.rate == null || t.rate == null || m.from < 10) return;
+    const gap = t.rate - m.rate;
+    /* チーム平均の8割を下回っていて、差が5ポイント以上あるときだけ */
+    if (m.rate >= t.rate * 0.8 || gap < 0.05) return;
+    if (!worst || gap > worst.gap) worst = { label: m.label, gap, mine: m.rate, team: t.rate };
+  });
+  return worst;
+}
+/* 日報を出しはじめて日が浅い人を新人とみなします（8週以内） */
+function isRookie(allLogs, name, iso) {
+  const mine = allLogs.filter((l) => l.name === name);
+  if (!mine.length) return false;
+  let first = null;
+  mine.forEach((l) => {
+    const d = `${PERIOD.year}-${String(monthOf(l.date)).padStart(2, "0")}-${String(dayNum(l.date)).padStart(2, "0")}`;
+    if (!first || d < first) first = d;
+  });
+  return first != null && first >= isoAdd(iso, -56);
+}
+
+function leaderDraft({ logs, deals, stats, rosterMeta, weekStart, prevWeekStart, weekEndIso }) {
+  /* 振り返る週が入っている月で見ます（12/1の会議なら11月の完工） */
+  const month = monthOf(weekStart);
+  const kpi = leaderKpiOf(month);
+  const liveIn = (names) => {
+    const set = new Set(names);
+    return deals.filter((d) => monthOf(d.date) === month && set.has(d.name) && d.keiyaku > 0 && !d.cancelled).length;
+  };
+  const teamsAll = teamsOf(rosterMeta);
+  const pick = LEADER_TEAMS.map((t) => teamsAll.find((x) => x.name === t)).filter(Boolean);
+  const M = stats.members || {};
+  const sign = (n) => (n >= 0 ? `+${n}` : `${n}`);
+  const r1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
+
+  const teams = pick.map((t) => {
+    const w = teamWeekAgg(logs, deals, t.members, weekStart);
+    const pw = teamWeekAgg(logs, deals, t.members, prevWeekStart);
+    const monthKanko = liveIn(t.members);
+    const apoRate = w.apo > 0 ? (w.shodan / w.apo) * 100 : 0;
+    const dApo = w.apo - kpi.team.apo;
+    const dSho = w.shodan - kpi.team.shodan;
+    const dKan = monthKanko - kpi.team.kanko;
+
+    /* ── 目標との差 ── */
+    const gap = [
+      `* アポ ${w.apo} / 週${kpi.team.apo}（${sign(dApo)}）　土 ${w.sat}/${kpi.team.sat}・日 ${w.sun}/${kpi.team.sun}`,
+      `* 商談 ${w.shodan} / 週${kpi.team.shodan}（${sign(dSho)}）`,
+      `* 商談アポ率 ${r1(apoRate)}%（目標${kpi.apoRate}%）${apoRate >= kpi.apoRate ? "🔵" : "❌"}`,
+      `* 月の完工 ${monthKanko} / ${kpi.team.kanko}　あと ${Math.max(0, kpi.team.kanko - monthKanko)}`,
+      `* 前週比　アポ ${sign(w.apo - pw.apo)}・商談 ${sign(w.shodan - pw.shodan)}（延べ出勤 ${w.shukkin}人日）`,
+    ].join("\n");
+
+    /* ── 原因（量・質・それ以降） ── */
+    const cause = [];
+    if (dApo < 0) {
+      cause.push(`* 量：アポが週目標に ${-dApo}件 足りない。シフトと対応数を見る` +
+        (w.shukkin > 0 ? `（1人1日あたり 対応 ${r1(w.taio / w.shukkin)}・アポ ${r1(w.apo / w.shukkin)}）` : ""));
+      if (w.sat < kpi.team.sat) cause.push(`      * 土曜が ${w.sat}/${kpi.team.sat}。土曜のシフトを先に埋める`);
+      if (w.sun < kpi.team.sun) cause.push(`      * 日曜が ${w.sun}/${kpi.team.sun}。日曜のシフトを先に埋める`);
+    } else if (dSho < 0) {
+      cause.push(`* 質：アポは足りているのに商談が ${-dSho}件 足りない。商談アポ率の問題`);
+      cause.push(`      * 3点確認（着座・明細・2人着座）がどこまでできているか`);
+      cause.push(`      * 弱いフェーズを本人と特定する`);
+    } else if (dKan < 0) {
+      cause.push(`* 商談以降：アポも商談も足りているが完工が ${-dKan}件 足りない`);
+      cause.push(`      * 森野からクローザーに確認して、チームに共有する`);
+    } else {
+      cause.push(`* 週のアポ・商談とも目標に届いている。何が効いたかを言語化して、来週も再現する`);
+    }
+
+    /* ── 育成の停滞 ── */
+    const growth = [];
+    const pctOf = (x) => `${Math.round(x * 100)}%`;
+    t.members.forEach((n) => {
+      const mw = teamWeekAgg(logs, deals, [n], weekStart);
+      const mp = teamWeekAgg(logs, deals, [n], prevWeekStart);
+      const nowWeak = weakStep(w.logs, n, t.members);
+      const prevWeak = weakStep(pw.logs, n, t.members);
+      const sameWeak = nowWeak && prevWeak && nowWeak.label === prevWeak.label;
+      const rookie = isRookie(logs, n, weekEndIso);
+      const flat = mp.apo > 0 && mw.apo <= mp.apo;
+      const per = mw.shukkin > 0 ? mw.apo / mw.shukkin : 0;
+      const tags = [];
+      if (flat) tags.push(`アポが前週以下（${mp.apo}→${mw.apo}）`);
+      if (nowWeak) {
+        tags.push(`${nowWeak.label}が弱い（本人${pctOf(nowWeak.mine)}／チーム${pctOf(nowWeak.team)}）` +
+          (sameWeak ? "・先週から変わっていない" : ""));
+      }
+      if (rookie) tags.push("新人");
+      if (!tags.length) return;
+      growth.push(`* ${n}　${tags.join("／")}` +
+        (mw.shukkin > 0 ? `　※1日あたりアポ ${r1(per)}（出勤${mw.shukkin}日）` : "　※先週の出勤なし"));
+    });
+    if (!growth.length) growth.push("* 止まっているメンバーはなし。伸ばしたい人を1人決めて、何を見るか共有する");
+
+    return {
+      id: agendaUid(),
+      name: t.name,
+      did: "* （前回決めた改善行動：できたか／数字が変わったか）",
+      gap,
+      cause: cause.join("\n"),
+      growth: growth.join("\n"),
+      next: "* だれが：\n* 何を：\n* いつまでに：",
+      help: "* ",
+    };
+  });
+
+  /* ── 支店のまとめ ── */
+  const bw = teamWeekAgg(logs, deals, MEMBERS.map((m) => m.name), weekStart);
+  const bKanko = liveIn(MEMBERS.map((m) => m.name));
+  const bRate = bw.apo > 0 ? (bw.shodan / bw.apo) * 100 : 0;
+  const branchText = [
+    `* アポ ${bw.apo} / 週${kpi.branch.apo}　土 ${bw.sat}/${kpi.branch.sat}・日 ${bw.sun}/${kpi.branch.sun}`,
+    `* 商談 ${bw.shodan} / 週${kpi.branch.shodan}`,
+    `* 商談アポ率 ${r1(bRate)}%（目標${kpi.apoRate}%）${bRate >= kpi.apoRate ? "🔵" : "❌"}`,
+    `* 月の完工 ${bKanko} / ${kpi.branch.kanko}　あと ${Math.max(0, kpi.branch.kanko - bKanko)}`,
+  ].join("\n");
+
+  return { teams, branchText, kpi, month };
+}
+
+/* 前回の「翌週の改善行動」を、今回の「先週の改善行動」に引き継ぎます */
+function leaderCarry(prevBody, teamName) {
+  const t = ((prevBody && prevBody.teams) || []).find((x) => x.name === teamName);
+  const txt = (t && t.next ? t.next : "").trim();
+  if (!txt) return "";
+  return txt.split("\n").filter((l) => l.trim()).map((l) => `${l}\n   * ステータス：`).join("\n");
+}
+
+function lastLeaderBefore(iso) {
+  let best = null;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || k.indexOf("craft-leader-") !== 0) continue;
+    const d = k.slice("craft-leader-".length);
+    if (d >= iso) continue;
+    if (!best || d > best.date) {
+      try { best = { date: d, body: JSON.parse(localStorage.getItem(k) || "null") }; } catch (e) {}
+    }
+  }
+  return best && best.body ? best : null;
+}
+
+function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
+  const [date, setDate] = React.useState(tuesdayOf(TODAY.iso));
+  const [body, setBody] = React.useState({});
+  const [note, setNote] = React.useState("");
+  const [copied, setCopied] = React.useState("");
+
+  /* 対象は「先週」。火曜に開くので、ひとつ前の土曜はじまりの週を見ます */
+  const weekStart = weekStartOf(mdOfIso(isoAdd(date, -7)));
+  const prevWeekStart = weekStartOf(mdOfIso(isoAdd(date, -14)));
+
+  const makeDraft = React.useCallback((iso) => {
+    const wk = weekStartOf(mdOfIso(isoAdd(iso, -7)));
+    const pwk = weekStartOf(mdOfIso(isoAdd(iso, -14)));
+    const prev = lastLeaderBefore(iso);
+    const d = leaderDraft({ logs, deals, stats, rosterMeta, weekStart: wk, prevWeekStart: pwk, weekEndIso: isoAdd(iso, -2) });
+    const teams = d.teams.map((t) => ({ ...t, did: leaderCarry(prev && prev.body, t.name) || t.did }));
+    return { draft: { people: LEADER_MEMBERS, week: wk, month: d.month, teams, branch: d.branchText }, from: prev ? prev.date : null };
+  }, [logs, deals, stats, rosterMeta]);
+
+  React.useEffect(() => {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(LEADER_KEY(date)) || "null"); } catch (e) {}
+    if (saved && saved.teams) {
+      setBody(saved);
+      setNote("保存済みのアジェンダを開いています");
+    } else {
+      const { draft, from } = makeDraft(date);
+      setBody(draft);
+      try { localStorage.setItem(LEADER_KEY(date), JSON.stringify(draft)); } catch (e) {}
+      setNote(from ? `${from} のアジェンダと先週の数字から下書きを作りました` : "先週の数字から下書きを作りました");
+    }
+  }, [date, logs, deals]);
+
+  const save = (next) => {
+    setBody(next);
+    try { localStorage.setItem(LEADER_KEY(date), JSON.stringify(next)); } catch (e) {}
+  };
+  const setTeam = (id, patch) =>
+    save({ ...body, teams: (body.teams || []).map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+  const redraft = () => {
+    if (!confirm("今の内容を、新しい下書きで置きかえますか？")) return;
+    const { draft, from } = makeDraft(date);
+    save(draft);
+    setNote(from ? `${from} のアジェンダと先週の数字から作り直しました` : "先週の数字から作り直しました");
+  };
+
+  const reviewMonth = body.month || monthOf(weekStart);
+  const kpi = leaderKpiOf(reviewMonth);
+  const SECTIONS = [
+    ["did", "先週の改善行動（期限までにやれたか／数字が変わったか）"],
+    ["gap", "目標との差"],
+    ["cause", "原因（量・質・体制）"],
+    ["growth", "育成の停滞"],
+    ["next", "翌週の改善行動（だれが・何を・いつまでに）"],
+    ["help", "チームで困っていること（森野に頼みたいこと）"],
+  ];
+
+  const text = React.useMemo(() => {
+    const d = new Date(date + "T00:00:00");
+    const out = [
+      `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 | チームリーダー会議`,
+      `参加者: ${body.people || LEADER_MEMBERS}`,
+      `対象週: ${body.week || weekStart} の週（${reviewMonth}月）　｜　${kpi.label}（商談アポ率${kpi.apoRate}%・商談完工率${kpi.kankoRate}%）`,
+      ``,
+    ];
+    (body.teams || []).forEach((t, i) => {
+      out.push(`${i + 1}. ${t.name}（10分）`, ``);
+      SECTIONS.forEach(([k, label]) => {
+        const lines = ((t[k] || "").trim() || "* （記入）")
+          .split("\n")
+          .map((x) => (x.startsWith(" ") ? x : `   ${x}`))
+          .join("\n");
+        out.push(`* ${label}`, lines, ``);
+      });
+    });
+    out.push(
+      `${(body.teams || []).length + 1}. 支店まとめ`,
+      ``,
+      ((body.branch || "").trim() || "* （記入）")
+        .split("\n").map((x) => (x.startsWith(" ") ? x : `   ${x}`)).join("\n")
+    );
+    return out.join("\n");
+  }, [body, date, weekStart, kpi, reviewMonth]);
+
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setCopied("コピーしました"); }
+    catch (e) {
+      const ta = document.getElementById("leaderText");
+      if (ta) { ta.focus(); ta.select(); }
+      setCopied("長押しして「コピー」を選んでください");
+    }
+    setTimeout(() => setCopied(""), 4000);
+  };
+
+  const ta = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm leading-relaxed text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100";
+
+  return (
+    <>
+      <header className="mb-8">
+        <p className="text-xs font-semibold tracking-[0.18em] text-slate-400">TEAM LEADER MEETING</p>
+        <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">チームリーダー会議</h1>
+        <p className="mt-2 text-sm text-slate-500">
+          毎週火曜。先週の数字から下書きを作ります。直したらそのままコピーして使えます
+        </p>
+      </header>
+
+      <div className="mb-6 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <label className="text-sm text-slate-600">
+          開催日
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className="ml-2 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </label>
+        <span className="text-sm text-slate-600">
+          対象週：<b className="text-slate-900">{body.week || weekStart} の週</b>（{reviewMonth}月として集計）
+        </span>
+        <button
+          onClick={redraft}
+          className="ml-auto rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+        >
+          下書きを作り直す
+        </button>
+      </div>
+
+      {note && <p className="mb-6 rounded-lg bg-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-600">{note}</p>}
+
+      <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 text-xs text-slate-600 shadow-sm">
+        <p className="font-bold text-slate-700">{kpi.label}のKPI</p>
+        <p className="mt-1.5">
+          商談アポ率 {kpi.apoRate}%・商談完工率 {kpi.kankoRate}%　｜
+          1チーム：週アポ {kpi.team.apo}（土{kpi.team.sat}・日{kpi.team.sun}）・商談 {kpi.team.shodan}・月の完工 {kpi.team.kanko}　｜
+          支店：週アポ {kpi.branch.apo}（土{kpi.branch.sat}・日{kpi.branch.sun}）・商談 {kpi.branch.shodan}・月の完工 {kpi.branch.kanko}
+        </p>
+        <p className="mt-2 text-[11px] text-slate-400">
+          差が出たときの見方：アポ不足＝量（シフト・対応数）／アポは足りて商談不足＝商談アポ率（3点確認と弱いフェーズ）／商談は足りて完工不足＝商談以降（森野からクローザーに確認）
+        </p>
+      </div>
+
+      {(body.teams || []).map((t) => (
+        <Card key={t.id} className="mb-6 p-5 sm:p-6">
+          <h3 className="mb-4 text-base font-bold text-slate-900">{t.name}（10分）</h3>
+          <div className="space-y-4">
+            {SECTIONS.map(([k, label]) => (
+              <label key={k} className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}</span>
+                <textarea
+                  rows={(t[k] || "").split("\n").length + 1}
+                  value={t[k] || ""}
+                  onChange={(e) => setTeam(t.id, { [k]: e.target.value })}
+                  className={ta}
+                />
+              </label>
+            ))}
+          </div>
+        </Card>
+      ))}
+
+      <Card className="mb-6 p-5 sm:p-6">
+        <h3 className="mb-3 text-base font-bold text-slate-900">支店まとめ</h3>
+        <textarea
+          rows={(body.branch || "").split("\n").length + 1}
+          value={body.branch || ""}
+          onChange={(e) => save({ ...body, branch: e.target.value })}
+          className={ta}
+        />
+      </Card>
+
+      <Card className="p-5 sm:p-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-base font-bold text-slate-900">コピー用</h3>
+          <div className="flex items-center gap-3">
+            {copied && <span className="text-xs font-semibold text-emerald-600">{copied}</span>}
+            <button
+              onClick={copy}
+              className="rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
+              style={{ backgroundColor: NAVY }}
+            >
+              コピーする
+            </button>
+          </div>
+        </div>
+        <textarea id="leaderText" readOnly value={text} rows={22} className={`${ta} font-mono text-xs`} />
+      </Card>
+    </>
+  );
+}
+
 function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs }) {
   const weeks = weekDefsOf(month);
   const thisWeek = weekStartOf(TODAY.date);
@@ -8094,6 +8505,7 @@ const NAV_ITEMS = [
   { id: "report", label: "週次報告", icon: ClipboardCheck, only: REPORT_VIEWERS },
   { id: "check", label: "日報チェック", icon: ClipboardCheck, only: REPORT_VIEWERS },
   { id: "agenda", label: "幹部会議", icon: Target, only: REPORT_VIEWERS },
+  { id: "leader", label: "リーダー会議", icon: Users, only: REPORT_VIEWERS },
   { id: "dashboard", label: "全社ダッシュボード", icon: LayoutDashboard },
   { id: "input", label: "日報・成績入力", icon: PenSquare },
   { id: "mishodan", label: "商談管理", icon: ClipboardCheck },
@@ -8489,7 +8901,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v99</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v100</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">
@@ -8690,6 +9102,13 @@ function App() {
               stats={stats}
             />
           )}
+          {page === "leader" && REPORT_VIEWERS.indexOf(me?.name) >= 0 && <LeaderAgenda
+              stats={stats}
+              logs={logs}
+              deals={deals}
+              rosterMeta={rosterMeta}
+            />}
+
           {page === "agenda" && REPORT_VIEWERS.indexOf(me?.name) >= 0 && <Agenda
               stats={stats}
               targets={targets}

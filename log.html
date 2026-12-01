@@ -7874,7 +7874,16 @@ const LEADER_KPI = [
     team: { apo: 16, sat: 9, sun: 7, shodan: 4, kanko: 7 },
     branch: { apo: 32, sat: 18, sun: 14, shodan: 8, kanko: 14 } },
 ];
-const leaderKpiOf = (m) => LEADER_KPI.find((k) => k.months.indexOf(m) >= 0) || LEADER_KPI[0];
+/* 例外：2026年11月は、12月の初週と同じ目標で見ます */
+const LEADER_KPI_OVERRIDE = { "2026-11": "12月" };
+const leaderKpiOf = (m, year) => {
+  const hit = LEADER_KPI_OVERRIDE[`${year || PERIOD.year}-${String(m).padStart(2, "0")}`];
+  if (hit) {
+    const k = LEADER_KPI.find((x) => x.label === hit);
+    if (k) return { ...k, label: `${m}月（${hit}と同じ目標）` };
+  }
+  return LEADER_KPI.find((k) => k.months.indexOf(m) >= 0) || LEADER_KPI[0];
+};
 
 const mdOfIso = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 /* 週のはじめ（土曜）から何日目か */
@@ -8980,7 +8989,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v101</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v102</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

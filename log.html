@@ -8123,10 +8123,17 @@ function lastLeaderBefore(iso) {
 const leaderTeamOf = (name, rosterMeta) =>
   teamNamesOf(rosterMeta).find((t) => t === `${name}チーム`) || null;
 
+/* チーム成績は全員が見られます。開いたときは自分のチームが選ばれます */
+const canSeeTeamStats = (me) => !!(me && me.name);
+
 function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }) {
   const all = teamsOf(rosterMeta).filter((t) => t.members.length);
-  const mine = leaderTeamOf(me, rosterMeta);
-  const canSwitch = !mine || REPORT_VIEWERS.indexOf(me) >= 0;
+  /* 最初に出すチーム：自分のチーム → 同じ支店のチーム → 先頭 */
+  const myBranch = (MEMBERS.find((x) => x.name === me) || {}).branch || "";
+  const belongs = all.find((x) => x.members.indexOf(me) >= 0);
+  const sameBranch = all.find((x) => x.members.some((n) => branchOf(n) === myBranch));
+  const mine =
+    leaderTeamOf(me, rosterMeta) || (belongs || {}).name || (sameBranch || {}).name || "";
   const [team, setTeam] = useState(mine || (all[0] || {}).name || "");
   /* 一覧で見る項目と、個別で見るメンバー */
   const [metric, setMetric] = useState("apo");
@@ -8277,17 +8284,13 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
       </header>
 
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        {canSwitch ? (
-          <select
-            value={team}
-            onChange={(e) => setTeam(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800"
-          >
-            {all.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
-          </select>
-        ) : (
-          <span className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">{t.name}</span>
-        )}
+        <select
+          value={team}
+          onChange={(e) => setTeam(e.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800"
+        >
+          {all.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+        </select>
         <MonthSelect month={month} setMonth={setMonth} months={stats.monthly} />
         <span className="text-xs text-slate-400">{t.members.length}名／{kpi.label}の目標で見ています</span>
       </div>
@@ -9337,8 +9340,7 @@ function App() {
 
   const { logs, goal, editPolicy } = shared;
   /* チーム成績は、チームリーダー本人と森野が見られます */
-  const canSeeTeam =
-    REPORT_VIEWERS.indexOf(me?.name) >= 0 || !!leaderTeamOf(me?.name || "", shared.rosterMeta || {});
+  const canSeeTeam = canSeeTeamStats(me);
   const navAllowed = (x) =>
     x.leaderOnly ? canSeeTeam : (!x.only || x.only.indexOf(me?.name) >= 0);
   /* 目標は、選んだ月の分を組み立てます（本人が決めた今月の目標が最優先） */
@@ -9606,7 +9608,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v105</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v106</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

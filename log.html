@@ -366,7 +366,7 @@ const DEFAULT_ROSTER_META = (() => {
   put(["山﨑", "沼口", "森野"], "rank", "gold");
   put(["沼口", "三瀬", "石", "藤代", "塚原", "樋熊"], "team", "沼口チーム");
   put(["山﨑", "佐伯", "島", "新井田", "鄭"], "team", "山﨑チーム");
-  put(["扇田", "山田", "渡邉"], "team", "静岡チーム");
+  put(["扇田", "山田", "渡邉"], "team", "橋本チーム");
   put(["佐伯", "山﨑"], "gen", 1);
   put(["石", "藤代", "沼口", "鄭", "三瀬"], "gen", 2);
   put(["扇田", "塚原", "新井田", "樋熊", "島", "棗", "山上", "山田", "渡邉"], "gen", 3);
@@ -6630,7 +6630,7 @@ function MemberAdmin({ locked, rosterMeta, users, roster, removedUsers, currentU
               <input
                 type="text"
                 value={newTeam}
-                placeholder="例：橋本チーム"
+                placeholder="例：熊澤チーム"
                 onChange={(e) => setNewTeam(e.target.value)}
                 className={txt}
               />
@@ -7224,6 +7224,19 @@ function mergeShared(data) {
   /* 名簿を先に合わせます。目標値などがこのあと名簿を見るためです */
   syncMembers(d.users, d.removedUsers);
   syncAlumni(d.removedUsers, d.logs);
+  /* 以前の呼び方で保存されていたら、新しい名前に読み替えます */
+  const TEAM_RENAMES = { "静岡チーム": "橋本チーム", "森野チーム": "沼口チーム" };
+  if (d.rosterMeta) {
+    const next = {};
+    let changed = false;
+    Object.keys(d.rosterMeta).forEach((n) => {
+      const v = d.rosterMeta[n] || {};
+      const to = TEAM_RENAMES[v.team];
+      if (to) changed = true;
+      next[n] = to ? { ...v, team: to } : v;
+    });
+    if (changed) d.rosterMeta = next;
+  }
   d.rankPoints = { ...DEFAULT_RANK_POINTS, ...(d.rankPoints || {}) };
   d.navi = d.navi || {};
   d.goal = { ...DEFAULT_GOAL, ...(d.goal || {}) };
@@ -9608,7 +9621,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v106</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v107</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

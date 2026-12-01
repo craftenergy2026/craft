@@ -8123,7 +8123,7 @@ function lastLeaderBefore(iso) {
 const leaderTeamOf = (name, rosterMeta) =>
   teamNamesOf(rosterMeta).find((t) => t === `${name}チーム`) || null;
 
-function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me }) {
+function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }) {
   const all = teamsOf(rosterMeta).filter((t) => t.members.length);
   const mine = leaderTeamOf(me, rosterMeta);
   const canSwitch = !mine || REPORT_VIEWERS.indexOf(me) >= 0;
@@ -8159,8 +8159,50 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me }) {
   /* ── 月の合計 ── */
   const sum = (k) => t.members.reduce((a, n) => a + Number((M[n] || {})[k] || 0), 0);
   /* 〇アポは日報から直接数えます */
-  const apoAOf = (n) =>
-    logs.filter((l) => l.name === n && monthOf(l.date) === month).reduce((a, l) => a + num(l.apoA), 0);
+  const monthLogs = (names) => {
+    const set = new Set(names);
+    return logs.filter((l) => set.has(l.name) && monthOf(l.date) === month);
+  };
+  const apoAOf = (n) => monthLogs([n]).reduce((a, l) => a + num(l.apoA), 0);
+
+  /* ── 歩留まり（支部目標の4段階）──
+     商談は、未商談を除いた有効商談で見ます（メンバー別分析と同じ数え方） */
+  const funnelOf = (names) => {
+    const v = (k) => names.reduce((a, n) => a + Number((M[n] || {})[k] || 0), 0);
+    const miss = names.reduce((a, n) => a + Number((stats.byMember || {})[n] || 0), 0);
+    const vals = {
+      taio: v("taio"), apu: v("apu"), apo: v("apo"),
+      shodan: Math.max(0, v("shodan") - miss), kanko: v("kanko"),
+    };
+    return FUNNEL.map((f) => ({
+      key: f.key, label: f.label,
+      from: vals[f.from], to: vals[f.to],
+      rate: vals[f.from] > 0 ? (vals[f.to] / vals[f.from]) * 100 : null,
+      target: goal[f.key],
+    }));
+  };
+
+  /* ── フェーズ別の通過率 ── */
+  const phaseOf = (names) => {
+    const ls = monthLogs(names);
+    const tot = (k) => ls.reduce((a, l) => a + num(l[k]), 0);
+    return PHASE_STEPS.map(([from, to, label]) => {
+      const f = tot(from), t2 = tot(to);
+      return { label, from: f, to: t2, rate: f > 0 ? (t2 / f) * 100 : null };
+    });
+  };
+
+  const teamFunnel = funnelOf(t.members);
+  const teamPhase = phaseOf(t.members);
+  const rateCell = (r, ref, invert) => {
+    if (r == null) return <span className="text-slate-300">—</span>;
+    const ok = ref == null ? null : (invert ? r <= ref : r >= ref);
+    return (
+      <span className={ok == null ? "" : ok ? "font-bold text-emerald-600" : "font-semibold text-rose-500"}>
+        {r1(r)}%
+      </span>
+    );
+  };
   const mTaio = sum("taio"), mApu = sum("apu"), mApo = sum("apo");
   const mSho = sum("shodan"), mKan = sum("kanko"), mDone = sum("kankoDone");
   const mShukkin = sum("shukkin"), mSales = sum("sales");
@@ -8331,6 +8373,105 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me }) {
               </tbody>
             </table>
           </div>
+        </Card>
+      </section>
+
+      {/* ── 歩留まり（支部目標） ── */}
+      <section className="mb-10">
+        <SectionTitle note="支部目標に届いていれば緑、下回っていれば赤">メンバー別の歩留まり</SectionTitle>
+        <Card className="p-5 sm:p-6">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50">
+                  <th className={`${th} text-left`}>氏名</th>
+                  {FUNNEL.map((f) => (
+                    <th key={f.key} className={`${th} text-right`}>
+                      {f.label}
+                      <span className="block text-[10px] font-normal text-slate-400">目標 {goal[f.key]}%</span>
+                    </th>
+                  ))}
+                  <th className={`${th} text-right`}>〇アポ率</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b border-slate-200 bg-slate-50">
+                  <td className="px-3 py-2.5 text-left text-xs font-bold text-slate-700">チーム計</td>
+                  {teamFunnel.map((f) => (
+                    <td key={f.key} className={td}>{rateCell(f.rate, f.target)}</td>
+                  ))}
+                  <td className={td}>
+                    {rateCell(mApo > 0 ? (t.members.reduce((a, n) => a + apoAOf(n), 0) / mApo) * 100 : null, null)}
+                  </td>
+                </tr>
+                {people.map(({ n, s }) => {
+                  const f = funnelOf([n]);
+                  const aRate = s.apo > 0 ? (apoAOf(n) / s.apo) * 100 : null;
+                  return (
+                    <tr key={n} className="border-b border-slate-50 last:border-0">
+                      <td className="px-3 py-2.5 text-left font-semibold text-slate-800">{n}</td>
+                      {f.map((x) => (
+                        <td key={x.key} className={td}>
+                          {rateCell(x.rate, x.target)}
+                          <span className="block text-[10px] text-slate-400">{x.to}/{x.from}</span>
+                        </td>
+                      ))}
+                      <td className={td}>{rateCell(aRate, null)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-[11px] text-slate-400">
+            商談は未商談を除いた有効商談で数えています。小さい数字は「到達数／母数」です
+          </p>
+        </Card>
+      </section>
+
+      {/* ── フェーズ別の通過率 ── */}
+      <section className="mb-10">
+        <SectionTitle note="チーム平均より低いところが、その人の弱い段階です">メンバー別のフェーズ通過率</SectionTitle>
+        <Card className="p-5 sm:p-6">
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50">
+                  <th className={`${th} text-left`}>氏名</th>
+                  {PHASE_STEPS.map(([, , label]) => (
+                    <th key={label} className={`${th} text-right`}>{label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b border-slate-200 bg-slate-50">
+                  <td className="px-3 py-2.5 text-left text-xs font-bold text-slate-700">チーム平均</td>
+                  {teamPhase.map((x) => (
+                    <td key={x.label} className={td}>
+                      {x.rate == null ? <span className="text-slate-300">—</span> : `${r1(x.rate)}%`}
+                    </td>
+                  ))}
+                </tr>
+                {people.map(({ n }) => {
+                  const ps = phaseOf([n]);
+                  return (
+                    <tr key={n} className="border-b border-slate-50 last:border-0">
+                      <td className="px-3 py-2.5 text-left font-semibold text-slate-800">{n}</td>
+                      {ps.map((x, i) => (
+                        <td key={x.label} className={td}>
+                          {rateCell(x.rate, teamPhase[i].rate)}
+                          <span className="block text-[10px] text-slate-400">{x.to}/{x.from}</span>
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-[11px] text-slate-400">
+            インターホン→フロント→対象確認→ニーズ→アプ→アポ の各段階で、次に進んだ割合です
+          </p>
         </Card>
       </section>
 
@@ -9267,7 +9408,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v103</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v104</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">
@@ -9476,6 +9617,7 @@ function App() {
               month={month}
               setMonth={setMonth}
               me={me?.name || ""}
+              goal={goal}
             />}
 
           {page === "leader" && REPORT_VIEWERS.indexOf(me?.name) >= 0 && <LeaderAgenda

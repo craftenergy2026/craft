@@ -8128,6 +8128,11 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
   const mine = leaderTeamOf(me, rosterMeta);
   const canSwitch = !mine || REPORT_VIEWERS.indexOf(me) >= 0;
   const [team, setTeam] = useState(mine || (all[0] || {}).name || "");
+  /* 一覧で見る項目と、個別で見るメンバー */
+  const [metric, setMetric] = useState("apo");
+  const [who, setWho] = useState("");
+  /* 一度に出すと長いので、見る場面で切り替えます */
+  const [view, setView] = useState("team");
   const t = all.find((x) => x.name === team) || all[0];
   if (!t) return <p className="text-sm text-slate-500">チームが設定されていません。設定 → メンバー管理で決めてください。</p>;
 
@@ -8222,11 +8227,29 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
     .map((n) => ({ n, s: M[n] || emptyStat() }))
     .sort((a, b) => b.s.kanko - a.s.kanko || b.s.apo - a.s.apo);
 
-  /* ── メンバー × 週のアポ ── */
+  /* ── メンバー × 週 ── */
+  const METRICS = [
+    { key: "apo", label: "アポ" },
+    { key: "shodan", label: "商談" },
+    { key: "kanko", label: "完工" },
+    { key: "taio", label: "対応" },
+    { key: "apu", label: "アプ" },
+    { key: "shukkin", label: "出勤" },
+  ];
   const matrix = t.members.map((n) => ({
     n,
     cells: weeks.map((w) => teamWeekAgg(logs, deals, [n], w.start, { month })),
   }));
+
+  /* ── メンバー1人の週ごと ── */
+  const target = t.members.indexOf(who) >= 0 ? who : t.members[0];
+  const solo = weeks.map((w) => ({
+    ...w,
+    label: String(w.range).split("〜")[0],
+    goal: weekGoal(w.start),
+    ...teamWeekAgg(logs, deals, [target], w.start, { month }),
+  }));
+  const headCount = Math.max(1, t.members.length);
 
   const th = "px-3 py-2.5 text-xs font-medium text-slate-500";
   const td = "px-3 py-2.5 text-right text-sm text-slate-700";
@@ -8269,7 +8292,27 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
         <span className="text-xs text-slate-400">{t.members.length}名／{kpi.label}の目標で見ています</span>
       </div>
 
+      <div className="mb-8 flex flex-wrap gap-1.5 rounded-xl bg-slate-100 p-1">
+        {[
+          ["team", "チーム"],
+          ["members", "メンバー一覧"],
+          ["solo", "メンバー個別"],
+          ["compare", "週ごと比較"],
+        ].map(([k, label]) => (
+          <button
+            key={k}
+            onClick={() => setView(k)}
+            className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              view === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* ── 今月の合計 ── */}
+      {view === "team" && (<>
       <section className="mb-10">
         <SectionTitle note={`チーム目標：月の完工 ${kpi.team.kanko}・週のアポ ${kpi.team.apo}`}>
           {month}月のチーム合計
@@ -8339,7 +8382,10 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
         </Card>
       </section>
 
+      </>)}
+
       {/* ── メンバーごと ── */}
+      {view === "members" && (<>
       <section className="mb-10">
         <SectionTitle note="完工の多い順">メンバー別（{month}月）</SectionTitle>
         <Card className="p-5 sm:p-6">
@@ -8475,10 +8521,157 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
         </Card>
       </section>
 
-      {/* ── メンバー × 週 ── */}
+      </>)}
+
+      {/* ── メンバー1人の週ごと ── */}
+      {view === "solo" && (<>
       <section className="mb-10">
-        <SectionTitle note="週ごとのアポ数。伸びているか、止まっているかを見ます">メンバー別の週ごとアポ</SectionTitle>
+        <SectionTitle note="1人を選んで、週ごとの動きを見ます">メンバーの週別推移</SectionTitle>
         <Card className="p-5 sm:p-6">
+          <div className="mb-4 flex flex-wrap gap-1.5">
+            {t.members.map((n) => (
+              <button
+                key={n}
+                onClick={() => setWho(n)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  n === target ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50">
+                  <th className={`${th} text-left`}>週</th>
+                  {["アポ", "土", "日", "商談", "完工", "対応", "アプ", "出勤", "対応アプ率", "アプアポ率", "商談アポ率", "1日アポ"].map((h) => (
+                    <th key={h} className={`${th} text-right`}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {solo.map((w, i) => {
+                  const prev = i > 0 ? solo[i - 1] : null;
+                  const down = (k) => prev && prev[k] > 0 && w[k] < prev[k];
+                  /* 1人あたりの目標は、チームの週目標を人数で割ったもの */
+                  const myApo = Math.round(w.goal.apo / headCount);
+                  return (
+                    <tr key={w.start} className="border-b border-slate-50 last:border-0">
+                      <td className="px-3 py-2.5 text-left text-xs font-semibold text-slate-700">{w.range}</td>
+                      <td className={`${td} ${w.apo >= myApo && myApo > 0 ? "font-bold text-emerald-600" : down("apo") ? "text-amber-600" : ""}`}>
+                        {w.apo}<span className="text-[10px] text-slate-400"> / {myApo}</span>
+                      </td>
+                      <td className={td}>{w.sat}</td>
+                      <td className={td}>{w.sun}</td>
+                      <td className={`${td} ${down("shodan") ? "text-amber-600" : ""}`}>{w.shodan}</td>
+                      <td className={`${td} font-semibold text-slate-900`}>{w.kanko}</td>
+                      <td className={`${td} ${down("taio") ? "text-amber-600" : ""}`}>{w.taio}</td>
+                      <td className={td}>{w.apu}</td>
+                      <td className={td}>{w.shukkin}</td>
+                      <td className={td}>{rateCell(w.taio > 0 ? (w.apu / w.taio) * 100 : null, goal.taioApuRate)}</td>
+                      <td className={td}>{rateCell(w.apu > 0 ? (w.apo / w.apu) * 100 : null, goal.apuApoRate)}</td>
+                      <td className={td}>{rateCell(w.apo > 0 ? (w.shodan / w.apo) * 100 : null, kpi.apoRate)}</td>
+                      <td className={td}>{w.shukkin > 0 ? r1(w.apo / w.shukkin) : "—"}</td>
+                    </tr>
+                  );
+                })}
+                <tr className="bg-slate-50">
+                  <td className="px-3 py-2.5 text-left text-xs font-bold text-slate-700">月計</td>
+                  {["apo", "sat", "sun", "shodan", "kanko", "taio", "apu", "shukkin"].map((k) => (
+                    <td key={k} className={`${td} font-bold text-slate-900`}>
+                      {solo.reduce((a, w) => a + w[k], 0)}
+                    </td>
+                  ))}
+                  <td className={td} colSpan={4} />
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-[11px] text-slate-400">
+            アポの右の数字は、チームの週目標を{headCount}名で割った1人あたりの目安です。前の週より減った数字はオレンジ
+          </p>
+        </Card>
+      </section>
+
+      {/* ── その人の歩留まり ── */}
+      <section className="mb-10">
+        <SectionTitle note={`${target} さんの${month}月。チームと並べています`}>歩留まりとフェーズ</SectionTitle>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <Card className="p-5 sm:p-6">
+            <h4 className="mb-3 text-sm font-bold text-slate-800">歩留まり（支部目標との比較）</h4>
+            <div className="space-y-3">
+              {funnelOf([target]).map((f, i) => {
+                const tm = teamFunnel[i];
+                const hit = f.rate != null && f.rate >= f.target;
+                return (
+                  <div key={f.key}>
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="font-semibold text-slate-700">{f.label}</span>
+                      <span className={hit ? "font-bold text-emerald-600" : "font-bold text-rose-500"}>
+                        {f.rate == null ? "—" : `${r1(f.rate)}%`}
+                        <span className="ml-1 font-normal text-slate-400">
+                          目標 {f.target}%／チーム {tm.rate == null ? "—" : `${r1(tm.rate)}%`}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="mt-1.5"><Bar value={f.rate == null ? 0 : (f.rate / Math.max(f.target, 1)) * 100} /></div>
+                    <p className="mt-0.5 text-[10px] text-slate-400">{f.to} / {f.from}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+
+          <Card className="p-5 sm:p-6">
+            <h4 className="mb-3 text-sm font-bold text-slate-800">フェーズ通過率（チーム平均との比較）</h4>
+            <div className="space-y-3">
+              {phaseOf([target]).map((x, i) => {
+                const tm = teamPhase[i];
+                const hit = x.rate != null && tm.rate != null && x.rate >= tm.rate;
+                return (
+                  <div key={x.label}>
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="font-semibold text-slate-700">{x.label}</span>
+                      <span className={x.rate == null ? "text-slate-400" : hit ? "font-bold text-emerald-600" : "font-bold text-rose-500"}>
+                        {x.rate == null ? "—" : `${r1(x.rate)}%`}
+                        <span className="ml-1 font-normal text-slate-400">
+                          チーム {tm.rate == null ? "—" : `${r1(tm.rate)}%`}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="mt-1.5"><Bar value={x.rate == null ? 0 : x.rate} /></div>
+                    <p className="mt-0.5 text-[10px] text-slate-400">{x.to} / {x.from}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        </div>
+      </section>
+
+      </>)}
+
+      {/* ── メンバー × 週 ── */}
+      {view === "compare" && (<>
+      <section className="mb-10">
+        <SectionTitle note="伸びているか、止まっているかを並べて見ます">メンバー別の週ごと比較</SectionTitle>
+        <Card className="p-5 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs text-slate-500">見る項目</span>
+            {METRICS.map((x) => (
+              <button
+                key={x.key}
+                onClick={() => setMetric(x.key)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  metric === x.key ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {x.label}
+              </button>
+            ))}
+          </div>
           <div className="w-full overflow-x-auto">
             <table className="w-full min-w-[560px] text-sm">
               <thead>
@@ -8490,16 +8683,18 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
               </thead>
               <tbody>
                 {matrix.map((r) => {
-                  const total = r.cells.reduce((a, c) => a + c.apo, 0);
+                  const total = r.cells.reduce((a, c) => a + c[metric], 0);
                   return (
                     <tr key={r.n} className="border-b border-slate-50 last:border-0">
-                      <td className="px-3 py-2.5 text-left font-semibold text-slate-800">{r.n}</td>
+                      <td className="px-3 py-2.5 text-left font-semibold text-slate-800">
+                        <button onClick={() => { setWho(r.n); setView("solo"); }} className="transition hover:underline">{r.n}</button>
+                      </td>
                       {r.cells.map((c, i) => {
-                        const prev = i > 0 ? r.cells[i - 1].apo : null;
-                        const down = prev != null && prev > 0 && c.apo < prev;
+                        const prev = i > 0 ? r.cells[i - 1][metric] : null;
+                        const down = prev != null && prev > 0 && c[metric] < prev;
                         return (
                           <td key={i} className={`${td} ${down ? "text-amber-600" : ""}`}>
-                            {c.shukkin > 0 || c.apo > 0 ? c.apo : <span className="text-slate-300">—</span>}
+                            {c.shukkin > 0 || c[metric] > 0 ? c[metric] : <span className="text-slate-300">—</span>}
                           </td>
                         );
                       })}
@@ -8510,9 +8705,12 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
               </tbody>
             </table>
           </div>
-          <p className="mt-3 text-[11px] text-slate-400">前の週より減った数字はオレンジにしています。「—」は出勤なしです</p>
+          <p className="mt-3 text-[11px] text-slate-400">
+            前の週より減った数字はオレンジにしています。「—」は出勤なしです。氏名を押すと、その人の週別推移に切り替わります
+          </p>
         </Card>
       </section>
+      </>)}
     </>
   );
 }
@@ -9408,7 +9606,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v104</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v105</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

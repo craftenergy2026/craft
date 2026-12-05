@@ -1077,7 +1077,7 @@ const daysUntil = (value) => {
 /* 進捗項目。overdue はリマインドを出す条件で、理由の文字列を返します。
    ・契約日から7日：現調日時／接続確認／工事会社／現調のタイムツリー／スラック／信販結果
    ・現調日から2日：工事日時／工事のタイムツリー
-   ・現調日から3日、または工事日の15日前：発注 */
+   ・現調日から3日、または工事日の17日前：発注 */
 const overdueByContract = (deal, limit) => {
   const d = daysSince(isoOfDate(deal.date));
   return d !== null && d >= limit ? `契約日から${d}日経過` : "";
@@ -1105,7 +1105,7 @@ const PROGRESS_CHECKS = [
     overdue: (d) => {
       const byGencho = overdueByGencho(d, 3);
       const left = daysUntil(d.koujiDate);
-      if (left !== null && left <= 15) {
+      if (left !== null && left <= 17) {
         return left >= 0 ? `工事日まで残り${left}日` : `工事日を${-left}日超過`;
       }
       return byGencho;
@@ -4609,7 +4609,7 @@ function ProgressBoard({ deals, onPatchDeal, currentUser, canEdit, branch, setBr
       )}
 
       <p className="mt-6 text-xs leading-relaxed text-slate-400">
-        ※ 期限の基準：現調日時・接続確認・工事会社・現調のタイムツリー・スラックフォーム・信販結果は契約日から7日、工事日・工事のタイムツリーは現調日から2日、発注は現調日から3日または工事日の15日前です。信販結果は支払方法が銀行・ローンの場合のみ対象になります。
+        ※ 期限の基準：現調日時・接続確認・工事会社・現調のタイムツリー・スラックフォーム・信販結果は契約日から7日、工事日・工事のタイムツリーは現調日から2日、発注は現調日から3日または工事日の17日前です。信販結果は支払方法が銀行・ローンの場合のみ対象になります。
       </p>
     </>
   );
@@ -9621,7 +9621,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v108</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v109</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

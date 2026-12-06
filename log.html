@@ -1003,6 +1003,14 @@ function syncMembers(users, removed) {
   });
 }
 
+/* ログインした人を、そのまま入力者にします。
+   名簿に見つからないときも、名簿の先頭の人（沼口さん）に化けないよう、
+   本人の名前をそのまま使います */
+function selfAuthor(me) {
+  const name = String((me && me.name) || "").trim();
+  return name || MEMBERS[0].name;
+}
+
 const sumTargets = (targets) =>
   Object.values(targets).reduce(
     (a, t) => ({
@@ -9434,14 +9442,16 @@ function App() {
         if (res && res.ok) {
           setMe(res.me);
           setToken(saved);
-          const self = MEMBERS.find((m) => m.name === res.me.name);
-          setAuthor(self ? self.name : MEMBERS[0].name);
+          /* 名簿を先に合わせてから入力者を決めます。
+             設定から足した人がまだ名簿にいない状態で決めると、
+             その人ではなく名簿の先頭の人になってしまうためです */
           if (res.data) {
             setShared(mergeShared(res.data));
           } else {
             const seeded = await callServer("initData", DEFAULT_SHARED, saved);
             if (alive && seeded) setShared(mergeShared(seeded));
           }
+          setAuthor(selfAuthor(res.me));
           setSync({ state: "ok", at: stamp() });
         } else {
           store.clear();
@@ -9471,14 +9481,14 @@ function App() {
       setToken(res.token);
       if (remember) store.set(res.token);
       else store.clear();
-      const self = MEMBERS.find((m) => m.name === res.me.name);
-      setAuthor(self ? self.name : MEMBERS[0].name);
+      /* 名簿を先に合わせてから入力者を決めます（上の resume と同じ理由） */
       if (res.data) {
         setShared(mergeShared(res.data));
       } else {
         const seeded = await callServer("initData", DEFAULT_SHARED, res.token);
         if (seeded) setShared(mergeShared(seeded));
       }
+      setAuthor(selfAuthor(res.me));
       setSync({ state: "ok", at: stamp() });
     } catch (e) {
       setLoginError("通信できませんでした。電波状況を確認して、もう一度お試しください");
@@ -9621,7 +9631,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v109</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v110</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

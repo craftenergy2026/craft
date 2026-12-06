@@ -8026,7 +8026,7 @@ function leaderDraft({ logs, deals, stats, rosterMeta, weekStart, prevWeekStart,
     const dSho = w.shodan - kpi.team.shodan;
     const dKan = monthKanko - kpi.team.kanko;
 
-    /* ── 目標との差 ── */
+    /* ── 目標との差（数字だけ入れます。気づいたことはリーダーが書きます）── */
     const gap = [
       `* アポ ${w.apo} / 週${kpi.team.apo}（${sign(dApo)}）　土 ${w.sat}/${kpi.team.sat}・日 ${w.sun}/${kpi.team.sun}`,
       `* 商談 ${w.shodan} / 週${kpi.team.shodan}（${sign(dSho)}）`,
@@ -8035,48 +8035,21 @@ function leaderDraft({ logs, deals, stats, rosterMeta, weekStart, prevWeekStart,
       `* 前週比　アポ ${sign(w.apo - pw.apo)}・商談 ${sign(w.shodan - pw.shodan)}（延べ出勤 ${w.shukkin}人日）`,
     ].join("\n");
 
-    /* ── 原因（量・質・それ以降） ── */
-    const cause = [];
-    if (dApo < 0) {
-      cause.push(`* 量：アポが週目標に ${-dApo}件 足りない。シフトと対応数を見る` +
-        (w.shukkin > 0 ? `（1人1日あたり 対応 ${r1(w.taio / w.shukkin)}・アポ ${r1(w.apo / w.shukkin)}）` : ""));
-      if (w.sat < kpi.team.sat) cause.push(`      * 土曜が ${w.sat}/${kpi.team.sat}。土曜のシフトを先に埋める`);
-      if (w.sun < kpi.team.sun) cause.push(`      * 日曜が ${w.sun}/${kpi.team.sun}。日曜のシフトを先に埋める`);
-    } else if (dSho < 0) {
-      cause.push(`* 質：アポは足りているのに商談が ${-dSho}件 足りない。商談アポ率の問題`);
-      cause.push(`      * 3点確認（着座・明細・2人着座）がどこまでできているか`);
-      cause.push(`      * 弱いフェーズを本人と特定する`);
-    } else if (dKan < 0) {
-      cause.push(`* 商談以降：アポも商談も足りているが完工が ${-dKan}件 足りない`);
-      cause.push(`      * 森野からクローザーに確認して、チームに共有する`);
-    } else {
-      cause.push(`* 週のアポ・商談とも目標に届いている。何が効いたかを言語化して、来週も再現する`);
-    }
-
-    /* ── 育成の停滞 ── */
-    const growth = [];
-    const pctOf = (x) => `${Math.round(x * 100)}%`;
-    t.members.forEach((n) => {
+    /* ── メンバー別の数字（画面に参考として出します）──
+       原因や育成の見立ては、この数字を見ながらチームリーダーが書きます */
+    const memberRows = t.members.map((n) => {
       const mw = teamWeekAgg(logs, deals, [n], weekStart, { upTo, weekendOnly: true });
       const mp = teamWeekAgg(logs, deals, [n], prevWeekStart, { weekendOnly: true });
-      const nowWeak = weakStep(w.logs, n, t.members);
-      const prevWeak = weakStep(pw.logs, n, t.members);
-      const sameWeak = nowWeak && prevWeak && nowWeak.label === prevWeak.label;
-      const rookie = isRookie(logs, n, weekEndIso);
-      const flat = mp.apo > 0 && mw.apo <= mp.apo;
-      const per = mw.shukkin > 0 ? mw.apo / mw.shukkin : 0;
-      const tags = [];
-      if (flat) tags.push(`アポが前週以下（${mp.apo}→${mw.apo}）`);
-      if (nowWeak) {
-        tags.push(`${nowWeak.label}が弱い（本人${pctOf(nowWeak.mine)}／チーム${pctOf(nowWeak.team)}）` +
-          (sameWeak ? "・先週から変わっていない" : ""));
-      }
-      if (rookie) tags.push("新人");
-      if (!tags.length) return;
-      growth.push(`* ${n}　${tags.join("／")}` +
-        (mw.shukkin > 0 ? `　※1日あたりアポ ${r1(per)}（出勤${mw.shukkin}日）` : "　※先週の出勤なし"));
+      return {
+        name: n,
+        apo: mw.apo,
+        prevApo: mp.apo,
+        shodan: mw.shodan,
+        taio: mw.taio,
+        shukkin: mw.shukkin,
+        perDay: mw.shukkin > 0 ? mw.apo / mw.shukkin : 0,
+      };
     });
-    if (!growth.length) growth.push("* 止まっているメンバーはなし。伸ばしたい人を1人決めて、何を見るか共有する");
 
     return {
       id: agendaUid(),
@@ -8090,13 +8063,15 @@ function leaderDraft({ logs, deals, stats, rosterMeta, weekStart, prevWeekStart,
         kanko: monthKanko, kankoGoal: kpi.team.kanko,
         taio: w.taio, shukkin: w.shukkin,
         dApo: w.apo - pw.apo, dSho: w.shodan - pw.shodan,
+        members: memberRows,
       },
-      did: "* （前回決めた改善行動：できたか／数字が変わったか）",
+      /* 数字以外は空欄。チームリーダーが会議で書き込みます */
+      did: "",
       gap,
-      cause: cause.join("\n"),
-      growth: growth.join("\n"),
+      cause: "",
+      growth: "",
       next: "* だれが：\n* 何を：\n* いつまでに：",
-      help: "* ",
+      help: "",
     };
   });
 
@@ -8783,7 +8758,7 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
       const { draft, from } = makeDraft(date);
       setBody(draft);
       try { localStorage.setItem(LEADER_KEY(date), JSON.stringify(draft)); } catch (e) {}
-      setNote(from ? `${from} のアジェンダと、直前の土日の数字から下書きを作りました` : "直前の土日の数字から下書きを作りました");
+      setNote(from ? `${from} の「翌週の改善行動」を引き継ぎ、直前の土日の数字を入れました` : "直前の土日の数字を入れました。各項目はこれから記入してください");
     }
   }, [date, logs, deals]);
 
@@ -8794,10 +8769,10 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
   const setTeam = (id, patch) =>
     save({ ...body, teams: (body.teams || []).map((t) => (t.id === id ? { ...t, ...patch } : t)) });
   const redraft = () => {
-    if (!confirm("今の内容を、新しい下書きで置きかえますか？")) return;
+    if (!confirm("書き込んだ内容を消して、数字だけの状態に戻しますか？")) return;
     const { draft, from } = makeDraft(date);
     save(draft);
-    setNote(from ? `${from} のアジェンダと、直前の土日の数字から作り直しました` : "直前の土日の数字から作り直しました");
+    setNote(from ? `${from} の「翌週の改善行動」を引き継ぎ、数字を入れ直しました` : "数字を入れ直しました。記入した内容は消えています");
   };
 
   const reviewMonth = body.month || monthOf(weekStart);
@@ -8822,7 +8797,8 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
     (body.teams || []).forEach((t, i) => {
       out.push(`${i + 1}. ${t.name}（10分）`, ``);
       SECTIONS.forEach(([k, label]) => {
-        const lines = ((t[k] || "").trim() || "* （記入）")
+        /* 空のままの項目は、見出しと書き込む行だけを出します */
+        const lines = ((t[k] || "").trim() || "*")
           .split("\n")
           .map((x) => (x.startsWith(" ") ? x : `   ${x}`))
           .join("\n");
@@ -8832,7 +8808,7 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
     out.push(
       `${(body.teams || []).length + 1}. 支店まとめ`,
       ``,
-      ((body.branch || "").trim() || "* （記入）")
+      ((body.branch || "").trim() || "*")
         .split("\n").map((x) => (x.startsWith(" ") ? x : `   ${x}`)).join("\n")
     );
     return out.join("\n");
@@ -8856,7 +8832,7 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
         <p className="text-xs font-semibold tracking-[0.18em] text-slate-400">TEAM LEADER MEETING</p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">チームリーダー会議</h1>
         <p className="mt-2 text-sm text-slate-500">
-          毎週火曜。直前の土日の数字から下書きを作ります。直したらそのままコピーして使えます
+          毎週火曜。数字は直前の土日の実績から自動で入ります。中身はチームリーダーが書き込んで、そのままコピーできます
         </p>
       </header>
 
@@ -8878,7 +8854,7 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
           onClick={redraft}
           className="ml-auto rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
         >
-          下書きを作り直す
+          数字を入れ直す
         </button>
       </div>
 
@@ -8933,6 +8909,42 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
                 延べ出勤 {n.shukkin}人日／対応 {n.taio}件
                 {n.shukkin > 0 && `（1人1日あたり 対応 ${(Math.round((n.taio / n.shukkin) * 10) / 10).toFixed(1)}・アポ ${(Math.round((n.apo / n.shukkin) * 10) / 10).toFixed(1)}）`}
               </p>
+
+              {!!(n.members || []).length && (
+                <div className="mt-4 border-t border-slate-200 pt-3">
+                  <p className="mb-2 text-[11px] font-semibold text-slate-500">
+                    メンバー別（参考）<span className="font-normal text-slate-400">／見立ては下に書いてください</span>
+                  </p>
+                  <div className="-mx-1 overflow-x-auto">
+                    <table className="w-full min-w-[420px] text-left text-[11px]">
+                      <thead className="text-slate-400">
+                        <tr>
+                          <th className="px-1 py-1 font-medium">メンバー</th>
+                          <th className="px-1 py-1 text-right font-medium">アポ</th>
+                          <th className="px-1 py-1 text-right font-medium">前週</th>
+                          <th className="px-1 py-1 text-right font-medium">商談</th>
+                          <th className="px-1 py-1 text-right font-medium">対応</th>
+                          <th className="px-1 py-1 text-right font-medium">出勤</th>
+                          <th className="px-1 py-1 text-right font-medium">1日アポ</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {n.members.map((mr) => (
+                          <tr key={mr.name} className="border-t border-slate-100">
+                            <td className="px-1 py-1 font-semibold text-slate-700">{mr.name}</td>
+                            <td className="px-1 py-1 text-right font-bold text-slate-900">{mr.apo}</td>
+                            <td className={`px-1 py-1 text-right ${mr.prevApo > 0 && mr.apo <= mr.prevApo ? "text-amber-600" : "text-slate-400"}`}>{mr.prevApo}</td>
+                            <td className="px-1 py-1 text-right text-slate-600">{mr.shodan}</td>
+                            <td className="px-1 py-1 text-right text-slate-600">{mr.taio}</td>
+                            <td className="px-1 py-1 text-right text-slate-600">{mr.shukkin}</td>
+                            <td className="px-1 py-1 text-right text-slate-600">{(Math.round(mr.perDay * 10) / 10).toFixed(1)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -8941,9 +8953,10 @@ function LeaderAgenda({ stats, logs, deals, rosterMeta }) {
               <label key={k} className="block">
                 <span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}</span>
                 <textarea
-                  rows={(t[k] || "").split("\n").length + 1}
+                  rows={Math.max(3, (t[k] || "").split("\n").length + 1)}
                   value={t[k] || ""}
                   onChange={(e) => setTeam(t.id, { [k]: e.target.value })}
+                  placeholder={k === "gap" ? "" : "会議で話したことを書きます"}
                   className={ta}
                 />
               </label>
@@ -9049,7 +9062,7 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
     save({ ...body, extra: arr });
   };
   const redraft = () => {
-    if (!confirm("今の内容を、新しい下書きで置きかえますか？")) return;
+    if (!confirm("書き込んだ内容を消して、数字だけの状態に戻しますか？")) return;
     const { draft, from } = makeDraft(date);
     save(draft);
     setNote(from ? `${from} のアジェンダと今の数字から作り直しました` : "今の数字から作り直しました");
@@ -9149,7 +9162,7 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
           {weeks.map((w) => <option key={w.start} value={w.start}>{w.range}</option>)}
         </select>
         <button onClick={redraft} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">
-          下書きを作り直す
+          数字を入れ直す
         </button>
         <span className="text-xs text-slate-500">{note}</span>
       </div>
@@ -9631,7 +9644,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v110</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v111</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

@@ -352,14 +352,17 @@ const MANAGER_NAMES = ["森野", "斉藤", "橋本"];
 const isManager = (name) => MANAGER_NAMES.indexOf(name) >= 0;
 const POWER_TEXT_EXCLUDE = MANAGER_NAMES;
 
-/* 1人1日あたりを出すための集計。管理側の3人は、人数にも数字にも入れません */
+/* 1人1日あたりを出すための集計。
+   ・管理側の3人は、人数にも数字にも入れません
+   ・延べ出勤は、対応・アプ・アポのどれかに数字が入っている日だけ数えます
+     （商談だけの日や、0で出した日は数えません） */
 function perHeadAgg(allLogs, inRange, branch) {
   const out = { taio: 0, apu: 0, apo: 0, shukkin: 0 };
   (allLogs || []).forEach((l) => {
     if (isManager(l.name)) return;
     if (branch && branch !== "all" && branchOf(l.name) !== branch) return;
     if (!inRange(l.date)) return;
-    const worked = num(l.taio) + num(l.apu) + num(l.apo) + itemsOf(l).length > 0 || num(l.shukkin) > 0;
+    const worked = num(l.taio) + num(l.apu) + num(l.apo) > 0;
     if (!worked) return;
     out.shukkin += 1;
     out.taio += num(l.taio);
@@ -5222,7 +5225,7 @@ function Aggregate({ excl, setExcl, stats, month, setMonth, goal, branch, setBra
 
 
           <section className="mb-12">
-            <SectionTitle note={`延べ出勤人日で割った数字。人数の増減に左右されずに比べられます（${MANAGER_NAMES.join("・")}は数えません）`}>1人1日あたり（{month}月）</SectionTitle>
+            <SectionTitle note={`延べ出勤人日で割った数字。対応・アプ・アポの入力がある日だけを数えます（${MANAGER_NAMES.join("・")}は数えません）`}>1人1日あたり（{month}月）</SectionTitle>
             <p className="mb-2 text-xs text-slate-400 sm:hidden">← 表は横にスクロールできます →</p>
             <Card className="w-full max-w-full overflow-x-auto">
               <table className="w-full min-w-[720px] text-sm">
@@ -9279,7 +9282,7 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
       ``,
       `【直近の週間実績（${w.range || week}）】`,
       L2(`対応数： ${w.taio || 0} ｜ アポ数： ${w.apo || 0}件 ｜ 商談数： ${w.shodan || 0}件 ｜ 完工数： ${w.kanko || 0}件`),
-      L2(`1人1日あたり： 対応 ${per1(ph.taio)} ｜ アポ ${per1(ph.apo)}（延べ出勤 ${ph.shukkin}人日・${MANAGER_NAMES.join("・")}を除く）`),
+      L2(`1人1日あたり： 対応 ${per1(ph.taio)} ｜ アポ ${per1(ph.apo)}（延べ出勤 ${ph.shukkin}人日／対応・アプ・アポの入力がある日だけ・${MANAGER_NAMES.join("・")}を除く）`),
       L2(`商談アポ率： ${wApoRate}% ${mark(wApoOk)}（判定：${wApoOk ? "OK" : "NG"}）`),
       L2(`商談完工率： ${wKankoRate}% ${mark(wKankoOk)}（判定：${wKankoOk ? "OK" : "NG"}）`),
       ``,
@@ -9874,7 +9877,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v122</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v123</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

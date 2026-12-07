@@ -182,7 +182,7 @@ tr.irow.soon td{background:var(--warn-soft)}
 <header>
   <div class="hrow">
     <div class="brand">
-      <h1>採用・育成ボード</h1><span>画面 v88</span>
+      <h1>採用・育成ボード</h1><span>画面 v89</span>
     </div>
     <a class="nav" href="./log.html">営業ログ</a>
     <a class="nav" href="./navi.html">目標ナビ</a>
@@ -1417,8 +1417,9 @@ function perfOf(name, month) {
     cancel: deals.filter((d) => n0(d.cancelled) > 0).length,
     sales: live.reduce((a, d) => a + n0(d.sales), 0)
   };
-  /* 戦闘力：営業ログと同じ式 */
-  o.power = o.t + o.ap * 16 + o.apo * 80 + o.sho * 400 + o.kei * 1000 - o.cancel * 500;
+  /* 戦闘力：営業ログと同じ式。
+     kei はキャンセルを除いた契約なので、契約の件数はキャンセル分を足し戻します */
+  o.power = o.t + o.ap * 6 + o.apo * 150 + o.sho * 400 + (o.kei + o.cancel) * 1200 - o.cancel * 600;
   return o;
 }
 
@@ -1432,7 +1433,7 @@ function renderPerf() {
   const tile = (k, v, sub) => '<div class="tile"><span class="label-sm">' + k + "</span><b>" + v + '</b><span class="note">' + sub + "</span></div>";
   $("#perfTiles").innerHTML =
     tile("対象メンバー", linked.length + "名", "出勤した " + kept.length + "名のうち") +
-    tile("総戦闘力", sum("power").toLocaleString("ja-JP"), "対応＋アプ×16＋アポ×80＋…") +
+    tile("総戦闘力", sum("power").toLocaleString("ja-JP"), "対応＋アプ×6＋アポ×150＋…") +
     tile("総アポ数", sum("apo") + "件", "対応 " + sum("t") + "件") +
     tile("総完工数", sum("kan") + "件", "商談 " + sum("sho") + "件") +
     tile("総売上", yen(sum("sales")), "キャンセルを除く");

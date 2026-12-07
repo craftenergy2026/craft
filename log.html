@@ -7594,14 +7594,22 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
     /* もう一方の数え方。報告に併記して、見る人が迷わないようにします */
     const kankoOther = n0(kankoKey === "kankoDone" ? "kanko" : "kankoDone");
     const apo = n0("apo"), shodan = n0("shodan");
-    const tKanko = manual.kanko != null ? manual.kanko : (BRANCH_GOAL.kanko != null ? BRANCH_GOAL.kanko : tgt("kanko"));
-    const tApo    = manual.apo    != null ? manual.apo    : tgt("apo");
-    const tShodan = manual.shodan != null ? manual.shodan : tgt("shodan");
+    /* 支店の目標は、土日の数から出した数字を使います（手入力があればそちらが優先） */
+    const bg = (k) => (branchUsesBranchGoal(branch) ? branchGoalOf(month, k) : tgt(k));
+    const tKanko  = manual.kanko  != null ? manual.kanko  : bg("kanko");
+    const tApo    = manual.apo    != null ? manual.apo    : bg("apo");
+    const tShodan = manual.shodan != null ? manual.shodan : bg("shodan");
     const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0);
+    /* 歩留まりの目標は、その月のKPI（商談アポ率・商談完工率）に合わせます */
+    const K = leaderKpiOf(month) || {};
+    const kpiRate = (key, fallback) => (K[key] != null ? K[key] : fallback);
 
     const w = (stats.weeks || []).find((x) => x.start === week) || { apo: 0, range: week };
+    /* 週のアポ目標は、その週に月内の土日が何日あるかで出します
+       （土1日・日1日なら 25＋20＝45。月をまたぐ週はその分だけ減ります） */
     const weekApoTarget = manual.weekApo != null ? manual.weekApo
-      : (tApo > 0 ? Math.round(tApo / weeks.length) : 0);
+      : (branchUsesBranchGoal(branch) ? weekApoGoalOf(week, month)
+        : (tApo > 0 ? Math.round(tApo / weeks.length) : 0));
 
     /* 完工した人を、完工数→売上の順に並べます */
     const rank = names
@@ -7646,8 +7654,8 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
       `月間売上：${yen(sales)}`,
       `月間アポ：${apo}（目標${tApo}）`,
       `月間商談：${shodan}件（目標${tShodan}）`,
-      `商談アポ率：${pct(shodan, apo)}％（目標${goal.shodanApoRate}％）`,
-      `商談完工率：${pct(kanko, shodan)}％（目標${goal.shodanKankoRate}％）`,
+      `商談アポ率：${pct(shodan, apo)}％（目標${kpiRate("apoRate", goal.shodanApoRate)}％）`,
+      `商談完工率：${pct(kanko, shodan)}％（目標${kpiRate("kankoRate", goal.shodanKankoRate)}％）`,
       `週間アポ：${w.apo || 0}（目標${weekApoTarget}）　※${w.range || week}`,
       ``,
       ...rank.map((x, i) => `${MEDAL[i] || i + 1 + "位"}　${x.name}　${x.kanko}完工（${yen(x.sales)}）`),
@@ -7735,7 +7743,8 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
             </label>
           ))}
         </div>
-        <p className="mt-2 text-xs text-slate-400">この端末にだけ保存されます。月ごとに別々に覚えます。幹部会議アジェンダでも同じ目標を使います。</p>
+        <p className="mt-2 text-xs text-slate-500">{branchGoalNote(month)}</p>
+        <p className="mt-1 text-xs text-slate-400">空欄のときは上の数字を使います。入力した数字はこの端末にだけ保存され、月ごとに別々に覚えます。幹部会議アジェンダでも同じ目標を使います。</p>
       </div>
 
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -7854,11 +7863,21 @@ function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }
   /* 合計は、全社ダッシュボードと同じ集計（base）から取ります */
   const B = stats.base || {};
   const sum = (k) => Number(B[k] || 0);
-  const tgt = (k) => (manual[k] != null ? Number(manual[k])
-    : (k === "kanko" && BRANCH_GOAL.kanko != null) ? BRANCH_GOAL.kanko
-    : names.reduce((a, n) => a + ((targets[n] && Number(targets[n][k])) || 0), 0));
+  /* 目標は、手入力 → 支店の目標（土日の数から算出）→ メンバー目標の合計 の順で決まります */
+  const tgt = (k) => {
+    if (manual[k] != null) return Number(manual[k]);
+    if (branchUsesBranchGoal(branch)) {
+      const b = branchGoalOf(month, k);
+      if (b != null) return b;
+    }
+    return names.reduce((a, n) => a + ((targets[n] && Number(targets[n][k])) || 0), 0);
+  };
   const rate = (a, b) => (b > 0 ? (a / b) * 100 : 0);
   const r1 = (v) => v.toFixed(1);
+  /* 歩留まりの目標は、その月のKPI（商談アポ率・商談完工率）に合わせます */
+  const K = leaderKpiOf(month) || {};
+  const gApoRate = K.apoRate != null ? K.apoRate : goal.shodanApoRate;
+  const gKankoRate = K.kankoRate != null ? K.kankoRate : goal.shodanKankoRate;
 
   const apo = sum("apo"), tApo = tgt("apo");
   /* 完工は、実際に完工した数で見ます。契約ベース（完工見込み含む）は参考に添えます */
@@ -7887,24 +7906,24 @@ function agendaDraft({ stats, targets, goal, month, week, branch, logs, manual }
                  : `残りの出勤で ${need}件。誰がどれだけ積むかを割り振る`);
   }
   /* アポの質 */
-  if (apo > 0 && apoRate < goal.shodanApoRate) {
-    add(`商談アポ率が ${r1(apoRate)}%（目標${goal.shodanApoRate}%）。アポは出ているが商談に落ちていない`,
+  if (apo > 0 && apoRate < gApoRate) {
+    add(`商談アポ率が ${r1(apoRate)}%（目標${gApoRate}%）。アポは出ているが商談に落ちていない`,
         `〇アポの条件（同席・日程・主権）を満たした件数を数える。落ちたアポの離脱理由を分類して共有`);
   }
   /* クロージング */
-  if (shodan > 0 && kankoRate < goal.shodanKankoRate) {
-    add(`商談完工率が ${r1(kankoRate)}%（目標${goal.shodanKankoRate}%）`,
+  if (shodan > 0 && kankoRate < gKankoRate) {
+    add(`商談完工率が ${r1(kankoRate)}%（目標${gKankoRate}%）`,
         `決まらなかった商談の理由を1件ずつ洗い出し、共通するネックに対する切り返しを決める`);
   }
   /* 完工のビハインド */
   if (tKanko > 0 && kanko < tKanko) {
-    const needSho = goal.shodanKankoRate > 0 ? Math.ceil((tKanko - kanko) / (goal.shodanKankoRate / 100)) : 0;
+    const needSho = gKankoRate > 0 ? Math.ceil((tKanko - kanko) / (gKankoRate / 100)) : 0;
     const machi = Math.max(0, kanko - kankoZumi);
     add(`完工が ${kanko}/${tKanko}件。残り ${tKanko - kanko}件` +
         (machi > 0 ? `（うち工事待ちが ${machi}件）` : ""),
         machi > 0
-          ? `工事待ちの ${machi}件 を今月中に着地させられるか、1件ずつ確認する。足りない分は、目標の商談完工率${goal.shodanKankoRate}%で商談 ${needSho}件 が必要`
-          : `目標の商談完工率${goal.shodanKankoRate}%なら、あと商談 ${needSho}件 が必要。どのアポから作るかを決める`);
+          ? `工事待ちの ${machi}件 を今月中に着地させられるか、1件ずつ確認する。足りない分は、目標の商談完工率${gKankoRate}%で商談 ${needSho}件 が必要`
+          : `目標の商談完工率${gKankoRate}%なら、あと商談 ${needSho}件 が必要。どのアポから作るかを決める`);
   }
   /* 前週との比較 */
   if (prevW && prevW.shukkin > 0 && w.shukkin > 0) {
@@ -9162,9 +9181,14 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
     /* 合計は、全社ダッシュボードと同じ集計（base）から取ります */
     const B = stats.base || {};
     const sum = (k) => Number(B[k] || 0);
-    const tgt = (k) => (manual[k] != null ? Number(manual[k])
-      : (k === "kanko" && BRANCH_GOAL.kanko != null) ? BRANCH_GOAL.kanko
-      : names.reduce((a, n) => a + ((targets[n] && Number(targets[n][k])) || 0), 0));
+    const tgt = (k) => {
+      if (manual[k] != null) return Number(manual[k]);
+      if (branchUsesBranchGoal(branch)) {
+        const b = branchGoalOf(month, k);
+        if (b != null) return b;
+      }
+      return names.reduce((a, n) => a + ((targets[n] && Number(targets[n][k])) || 0), 0);
+    };
     const pct = (a, b) => (b > 0 ? ((a / b) * 100).toFixed(1) : "0.0");
     const mark = (okv) => (okv ? "🔵" : "❌");
     const ok = (a, b, t) => (b > 0 ? (a / b) * 100 >= t : false);
@@ -9255,6 +9279,11 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
         <span className="text-xs text-slate-500">{note}</span>
       </div>
 
+      <p className="mb-6 rounded-lg bg-slate-100 px-4 py-2.5 text-xs leading-relaxed text-slate-600">
+        {branchGoalNote(month)}
+        <span className="text-slate-400">　※週次報告の「支店の月間目標」に数字を入れると、そちらが優先されます</span>
+      </p>
+
       <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <label className="text-xs text-slate-500">参加者
           <input value={body.people == null ? AGENDA_MEMBERS : body.people}
@@ -9320,8 +9349,66 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
 /* 週次報告タブを見られる人。名前を足せば増やせます */
 const REPORT_VIEWERS = ["森野"];
 
-/* 支店としての月間目標。画面で上書きできます（空欄ならこの値、それも無ければメンバー目標の合計） */
-const BRANCH_GOAL = { kanko: 15 };
+/* ───────── 支店としての月間目標 ─────────
+   完工は月15件。アポは「土曜25件・日曜20件」を、その月の土日の数だけ積み上げます。
+   商談は「完工 ÷ その月の商談完工率」で出します。
+   例）2026年12月は土4日・日4日 → アポ 4×25＋4×20＝180件、
+       商談 15÷50%＝30件、完工 15件（アポ180×16.5%＝29.7商談、×50%＝14.9完工）。
+   週次報告の「支店の月間目標」に数字を入れると、そちらが優先されます。 */
+const BRANCH_GOAL = { kanko: 15, satApo: 25, sunApo: 20 };
+
+/* その月に土曜・日曜が何日あるか */
+function weekendCountOf(month, year) {
+  const y = year || PERIOD.year;
+  const last = new Date(y, month, 0).getDate();
+  let sat = 0, sun = 0;
+  for (let d = 1; d <= last; d++) {
+    const w = new Date(y, month - 1, d).getDay();
+    if (w === 6) sat += 1;
+    if (w === 0) sun += 1;
+  }
+  return { sat, sun };
+}
+
+/* 支店の月間目標（アポ・商談・完工）。手入力があればそちらが優先されます */
+function branchGoalOf(month, key) {
+  if (key === "kanko") return BRANCH_GOAL.kanko;
+  if (key === "apo") {
+    const { sat, sun } = weekendCountOf(month);
+    return sat * BRANCH_GOAL.satApo + sun * BRANCH_GOAL.sunApo;
+  }
+  if (key === "shodan") {
+    const r = Number((leaderKpiOf(month) || {}).kankoRate || 0);
+    return r > 0 ? Math.round(BRANCH_GOAL.kanko / (r / 100)) : 0;
+  }
+  return null;
+}
+
+/* その週（土曜はじまり）のアポ目標。月内に入っている土日だけを数えます。
+   土1日・日1日そろえば 25＋20＝45。月をまたぐ週は、その月に入る日だけ数えます */
+function weekApoGoalOf(weekStart, month, year) {
+  const y = year || PERIOD.year;
+  let sat = 0, sun = 0;
+  for (let i = 0; i < 7; i++) {
+    const md = mdPlus(weekStart, i);
+    if (monthOf(md) !== month) continue;
+    const d = new Date(y, monthOf(md) - 1, dayNum(md)).getDay();
+    if (d === 6) sat += 1;
+    if (d === 0) sun += 1;
+  }
+  return sat * BRANCH_GOAL.satApo + sun * BRANCH_GOAL.sunApo;
+}
+
+/* 目標の出どころを1行で説明します（画面に出して、根拠が分かるようにします） */
+function branchGoalNote(month) {
+  const { sat, sun } = weekendCountOf(month);
+  const k = leaderKpiOf(month) || {};
+  return `${month}月の目標の出どころ：アポ ＝ 土${sat}日×${BRANCH_GOAL.satApo} ＋ 日${sun}日×${BRANCH_GOAL.sunApo} ＝ ${branchGoalOf(month, "apo")}件／`
+    + `商談 ＝ 完工${BRANCH_GOAL.kanko} ÷ 商談完工率${k.kankoRate}% ＝ ${branchGoalOf(month, "shodan")}件／完工 ＝ ${BRANCH_GOAL.kanko}件`;
+}
+
+/* この目標を使う支店。全社と東京支店はこの数字、ほかの支店はメンバー目標の合計です */
+const branchUsesBranchGoal = (branch) => branch === "all" || branch === "東京";
 
 const NAV_ITEMS = [
   { id: "my", label: "マイ成績", icon: Target },
@@ -9732,7 +9819,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v115</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v117</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

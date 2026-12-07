@@ -9193,22 +9193,30 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
     const mark = (okv) => (okv ? "🔵" : "❌");
     const ok = (a, b, t) => (b > 0 ? (a / b) * 100 >= t : false);
 
+    /* 歩留まりの目標は、その月のKPI（商談アポ率・商談完工率）に合わせます */
+    const K = leaderKpiOf(month) || {};
+    const gApoRate = K.apoRate != null ? K.apoRate : goal.shodanApoRate;
+    const gKankoRate = K.kankoRate != null ? K.kankoRate : goal.shodanKankoRate;
+    const wk = weekendCountOf(month);
+    const usesBranchGoal = branchUsesBranchGoal(branch) && manual.apo == null;
+
     const sales = sum("sales"), tSales = tgt("sales") || (goal.sales || 0);
     const cancelCount = Number(stats.cancelCount || 0);
     const apo = sum("apo"), tApo = tgt("apo");
+    const tKanko = tgt("kanko"), tShodan = tgt("shodan");
     const shodan = sum("shodan"), keiyaku = sum("keiyaku");
     /* 完工は「キャンセルされていない契約すべて」。
        そのうち完工の登録が入っている件数は、別に併記します。 */
     const kanko = sum("kanko"), kankoZumi = sum("kankoDone");
     const shukkin = sum("shukkin"), tShukkin = tgt("shukkin");
     const apoRate = pct(shodan, apo), kankoRate = pct(kanko, shodan);
-    const apoOk = ok(shodan, apo, goal.shodanApoRate), kankoOk = ok(kanko, shodan, goal.shodanKankoRate);
+    const apoOk = ok(shodan, apo, gApoRate), kankoOk = ok(kanko, shodan, gKankoRate);
 
     const w = (stats.weeks || []).find((x) => x.start === week) || {};
     const wApoRate = pct(w.shodan || 0, w.apo || 0);
     const wKankoRate = pct(w.kanko || 0, w.shodan || 0);
-    const wApoOk = ok(w.shodan || 0, w.apo || 0, goal.shodanApoRate);
-    const wKankoOk = ok(w.kanko || 0, w.shodan || 0, goal.shodanKankoRate);
+    const wApoOk = ok(w.shodan || 0, w.apo || 0, gApoRate);
+    const wKankoOk = ok(w.kanko || 0, w.shodan || 0, gKankoRate);
 
     const d = new Date(date + "T00:00:00");
     const head = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 | 幹部会議`;
@@ -9223,13 +9231,20 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
       ``,
       `2. 実績振り返り（15分）`,
       ``,
+      `* 【${month}月 月間目標】`,
+      `   * 完工目標： ${tKanko}件`,
+      `   * アポ目標： ${tApo}件` + (usesBranchGoal ? `（土${wk.sat}日×${BRANCH_GOAL.satApo} ＋ 日${wk.sun}日×${BRANCH_GOAL.sunApo}）` : ""),
+      `   * 商談目標： ${tShodan}件` + (usesBranchGoal ? `（完工${tKanko} ÷ 商談完工率${gKankoRate}%）` : ""),
+      `   * 商談アポ率： ${gApoRate}% ｜ 商談完工率： ${gKankoRate}%`,
+      `   * 月間売上目標： ${Number(tSales).toLocaleString("ja-JP")}円`,
+      ``,
       `* 【${month}月 月間進捗】`,
       `   * 月間売上目標： ${Number(sales).toLocaleString("ja-JP")}円${tSales ? `（達成率 ${pct(sales, tSales)}%）` : ""}`,
       `   * 月間アポ獲得目標： ${apo} / ${tApo}件（達成率 ${pct(apo, tApo)}%${tShukkin ? ` ※出勤進捗 ${pct(shukkin, tShukkin)}%` : ""}）`,
-      `   * 実績数値： 商談 ${shodan}件 ｜ 契約 ${keiyaku}件${cancelCount > 0 ? `（キャンセル ${cancelCount}件は差し引き済み）` : ""} ｜ 完工 ${kanko}件` +
+      `   * 実績数値： 商談 ${shodan}件 ｜ 契約 ${keiyaku + cancelCount}件${cancelCount > 0 ? `（うちキャンセル ${cancelCount}件）` : ""} ｜ 完工見込み ${kanko}件` +
         (kanko > kankoZumi ? `（うち完工済み ${kankoZumi}件・工事待ち ${kanko - kankoZumi}件）` : ""),
-      `   * 商談アポ率： ${apoRate}% ${mark(apoOk)}（目標${goal.shodanApoRate}%）`,
-      `   * 商談完工率： ${kankoRate}% ${mark(kankoOk)}（目標${goal.shodanKankoRate}%）`,
+      `   * 商談アポ率： ${apoRate}% ${mark(apoOk)}（目標${gApoRate}%）`,
+      `   * 商談完工率： ${kankoRate}% ${mark(kankoOk)}（目標${gKankoRate}%）`,
       `* 【直近の週間実績（${w.range || week}）】`,
       `   * 対応数： ${w.taio || 0} ｜ アポ数： ${w.apo || 0}件 ｜ 商談数： ${w.shodan || 0}件 ｜ 完工数： ${w.kanko || 0}件`,
       `   * 1人1日あたり： 対応 ${w.shukkin ? ((w.taio || 0) / w.shukkin).toFixed(1) : "-"} ｜ アポ ${w.shukkin ? ((w.apo || 0) / w.shukkin).toFixed(1) : "-"}（延べ出勤 ${w.shukkin || 0}人日）`,
@@ -9819,7 +9834,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v117</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v118</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

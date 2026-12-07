@@ -7506,7 +7506,7 @@ function LogCheck({ logs, branch, setBranch }) {
   );
 }
 
-function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch, rosterMeta }) {
+function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch, rosterMeta, logs, deals }) {
   const weeks = weekDefsOf(month);
   const thisWeek = weekStartOf(TODAY.date);
   const [week, setWeek] = React.useState(
@@ -7541,6 +7541,42 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
   React.useEffect(() => {
     if (!weeks.some((w) => w.start === week)) setWeek(weeks[0].start);
   }, [month]);
+
+  /* ───────── 戦闘力ランキング（コピー用）─────────
+     毎週月曜にそのまま貼れるよう、「氏名＋戦闘力」だけの行にします */
+  const POWER_RANGES = [
+    { key: "month", label: `${month}月の累計` },
+    { key: "week", label: "今週（土曜から）" },
+    { key: "lastweek", label: "先週（土〜金）" },
+  ];
+  const [powerRange, setPowerRange] = React.useState("month");
+  const [powerCopied, setPowerCopied] = React.useState("");
+
+  const powerText = React.useMemo(() => {
+    const thisW = weekRangeOf(0);
+    const lastW = weekRangeOf(-1);
+    const inRange =
+      powerRange === "week" ? (d) => thisW.has(d)
+      : powerRange === "lastweek" ? (d) => lastW.has(d)
+      : (d) => monthOf(d) === month;
+    return powerRows(logs || [], deals || [], inRange, branch)
+      .filter((r) => r.active)
+      .sort((a, b) => b.power - a.power || a.name.localeCompare(b.name, "ja"))
+      .map((r) => `${r.name}${r.power}`)
+      .join("\n");
+  }, [logs, deals, month, branch, powerRange]);
+
+  const copyPower = async () => {
+    try {
+      await navigator.clipboard.writeText(powerText);
+      setPowerCopied("コピーしました");
+    } catch (e) {
+      const el = document.getElementById("powerText");
+      if (el) { el.focus(); el.select(); }
+      setPowerCopied("長押しして「コピー」を選んでください");
+    }
+    setTimeout(() => setPowerCopied(""), 4000);
+  };
 
   const text = React.useMemo(() => {
     const M = stats.members || {};
@@ -7720,6 +7756,48 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
         <p className="mt-3 text-xs leading-relaxed text-slate-500">
           完工数は契約ベースです（キャンセル登録されたものは除かれます）。支店の完工目標の既定は15件で、上の欄で変えられます。目標はメンバーごとの月間目標の合計で、
           週間アポの目標は月間アポ目標を週数で割った数です。チーム分けは「設定 → メンバー管理」で変えられます。
+        </p>
+      </div>
+
+      {/* 戦闘力ランキング（コピー用） */}
+      <div className="mt-8 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <h3 className="text-base font-bold text-slate-900">戦闘力ランキング（コピー用）</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {POWER_RANGES.map((r) => (
+              <button
+                key={r.key}
+                onClick={() => setPowerRange(r.key)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  powerRange === r.key ? "text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+                style={powerRange === r.key ? { backgroundColor: NAVY } : undefined}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <textarea
+          id="powerText"
+          readOnly
+          value={powerText}
+          rows={Math.max(6, powerText.split("\n").length + 1)}
+          className="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 font-mono text-[13px] leading-relaxed"
+          onFocus={(e) => e.target.select()}
+        />
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button
+            onClick={copyPower}
+            className="rounded-lg px-4 py-2 text-sm font-semibold text-white"
+            style={{ backgroundColor: NAVY }}
+          >
+            ランキングをコピー
+          </button>
+          <span className="text-xs text-slate-500">{powerCopied}</span>
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-slate-500">
+          戦闘力の高い順です。その期間に動きがなかった人は出ません。支店は上の「支店」の選択に合わせています。
         </p>
       </div>
     </>
@@ -9650,7 +9728,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v113</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v114</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">
@@ -9886,6 +9964,8 @@ function App() {
             />}
           {page === "report" && REPORT_VIEWERS.indexOf(me?.name) >= 0 && <WeeklyReport
               rosterMeta={rosterMeta}
+              logs={logs}
+              deals={deals}
               stats={stats}
               targets={targets}
               goal={goal}

@@ -9229,45 +9229,60 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
     const d = new Date(date + "T00:00:00");
     const head = `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 | 幹部会議`;
     const extra = body.extra || [];
+    /* 行頭の記号は、タイトルの下から ◉ → 〇 の順に使います。
+       手入力した欄は、字下げしてある行を〇、それ以外を◉として揃えます */
+    const L2 = (t) => `   〇 ${t}`;
+    const marks = (txt, fallback) => String((txt || "").trim() || fallback)
+      .split("\n")
+      .map((ln) => {
+        const nested = /^[\s\u3000]/.test(ln);
+        /* 行頭の記号だけを外します。「〇アポ」のように続けて書いた言葉は残します */
+        const t = ln.trim().replace(/^(?:[*・\-\u2013\u2014\u25c9]+\s*|[\u3007\u25cb\u25cf]\s+)/, "");
+        if (!t) return "";
+        return nested ? L2(t) : `◉ ${t}`;
+      })
+      .join("\n");
     const out = [
       head,
       `参加者: ${body.people == null ? AGENDA_MEMBERS : body.people}`,
       ``,
       `1. 前回のアクション進捗確認（5分）`,
       ``,
-      (body.prev || "").trim() || "* （前回のアクションを記入）",
+      marks(body.prev, "（前回のアクションを記入）"),
       ``,
       `2. 実績振り返り（15分）`,
       ``,
-      `* 【${month}月 月間目標】`,
-      `   * 完工目標： ${tKanko}件`,
-      `   * アポ目標： ${tApo}件` + (usesBranchGoal ? `（土${wk.sat}日×${BRANCH_GOAL.satApo} ＋ 日${wk.sun}日×${BRANCH_GOAL.sunApo}）` : ""),
-      `   * 商談目標： ${tShodan}件` + (usesBranchGoal ? `（完工${tKanko} ÷ 商談完工率${gKankoRate}%）` : ""),
-      `   * 商談アポ率： ${gApoRate}% ｜ 商談完工率： ${gKankoRate}%`,
-      `   * 月間売上目標： ${Number(tSales).toLocaleString("ja-JP")}円`,
-      `   * 週間目標（${w.range || week}）： アポ ${wApoGoal}件`
+      `◉ 【${month}月 月間目標】`,
+      L2(`完工目標： ${tKanko}件`),
+      L2(`アポ目標： ${tApo}件` + (usesBranchGoal ? `（土${wk.sat}日×${BRANCH_GOAL.satApo} ＋ 日${wk.sun}日×${BRANCH_GOAL.sunApo}）` : "")),
+      L2(`商談目標： ${tShodan}件` + (usesBranchGoal ? `（完工${tKanko} ÷ 商談完工率${gKankoRate}%）` : "")),
+      L2(`商談アポ率： ${gApoRate}% ｜ 商談完工率： ${gKankoRate}%`),
+      L2(`月間売上目標： ${Number(tSales).toLocaleString("ja-JP")}円`),
+      L2(`週間目標（${w.range || week}）： アポ ${wApoGoal}件`
         + (usesBranchGoal ? `（土${wkInWeek.sat}日×${BRANCH_GOAL.satApo} ＋ 日${wkInWeek.sun}日×${BRANCH_GOAL.sunApo}）` : "")
-        + ` ｜ 商談 ${n1(wShodanGoal)}件 ｜ 完工 ${n1(wKankoGoal)}件`,
+        + ` ｜ 商談 ${n1(wShodanGoal)}件 ｜ 完工 ${n1(wKankoGoal)}件`),
       ``,
-      `* 【${month}月 月間進捗】`,
-      `   * 月間売上目標： ${Number(sales).toLocaleString("ja-JP")}円${tSales ? `（達成率 ${pct(sales, tSales)}%）` : ""}`,
-      `   * 月間アポ獲得目標： ${apo} / ${tApo}件（達成率 ${pct(apo, tApo)}%${tShukkin ? ` ※出勤進捗 ${pct(shukkin, tShukkin)}%` : ""}）`,
-      `   * 実績数値： 商談 ${shodan}件 ｜ 契約 ${keiyaku + cancelCount}件${cancelCount > 0 ? `（うちキャンセル ${cancelCount}件）` : ""} ｜ 完工見込み ${kanko}件` +
-        (kanko > kankoZumi ? `（うち完工済み ${kankoZumi}件・工事待ち ${kanko - kankoZumi}件）` : ""),
-      `   * 商談アポ率： ${apoRate}% ${mark(apoOk)}（目標${gApoRate}%）`,
-      `   * 商談完工率： ${kankoRate}% ${mark(kankoOk)}（目標${gKankoRate}%）`,
-      `* 【直近の週間実績（${w.range || week}）】`,
-      `   * 対応数： ${w.taio || 0} ｜ アポ数： ${w.apo || 0}件 ｜ 商談数： ${w.shodan || 0}件 ｜ 完工数： ${w.kanko || 0}件`,
-      `   * 1人1日あたり： 対応 ${w.shukkin ? ((w.taio || 0) / w.shukkin).toFixed(1) : "-"} ｜ アポ ${w.shukkin ? ((w.apo || 0) / w.shukkin).toFixed(1) : "-"}（延べ出勤 ${w.shukkin || 0}人日）`,
-      `   * 商談アポ率： ${wApoRate}% ${mark(wApoOk)}（判定：${wApoOk ? "OK" : "NG"}）`,
-      `   * 商談完工率： ${wKankoRate}% ${mark(wKankoOk)}（判定：${wKankoOk ? "OK" : "NG"}）`,
-      `* 現状のボトルネック分析 & 対策`,
-      (body.issue || "").trim() || "   * （課題と対策を記入）"
+      `◉ 【${month}月 月間進捗】`,
+      L2(`月間売上： ${Number(sales).toLocaleString("ja-JP")}円${tSales ? `（達成率 ${pct(sales, tSales)}%）` : ""}`),
+      L2(`月間アポ： ${apo} / ${tApo}件（達成率 ${pct(apo, tApo)}%${tShukkin ? ` ※出勤進捗 ${pct(shukkin, tShukkin)}%` : ""}）`),
+      L2(`実績数値： 商談 ${shodan}件 ｜ 契約 ${keiyaku + cancelCount}件${cancelCount > 0 ? `（うちキャンセル ${cancelCount}件）` : ""} ｜ 完工見込み ${kanko}件`
+        + (kanko > kankoZumi ? `（うち完工済み ${kankoZumi}件・工事待ち ${kanko - kankoZumi}件）` : "")),
+      L2(`商談アポ率： ${apoRate}% ${mark(apoOk)}（目標${gApoRate}%）`),
+      L2(`商談完工率： ${kankoRate}% ${mark(kankoOk)}（目標${gKankoRate}%）`),
+      ``,
+      `◉ 【直近の週間実績（${w.range || week}）】`,
+      L2(`対応数： ${w.taio || 0} ｜ アポ数： ${w.apo || 0}件 ｜ 商談数： ${w.shodan || 0}件 ｜ 完工数： ${w.kanko || 0}件`),
+      L2(`1人1日あたり： 対応 ${w.shukkin ? ((w.taio || 0) / w.shukkin).toFixed(1) : "-"} ｜ アポ ${w.shukkin ? ((w.apo || 0) / w.shukkin).toFixed(1) : "-"}（延べ出勤 ${w.shukkin || 0}人日）`),
+      L2(`商談アポ率： ${wApoRate}% ${mark(wApoOk)}（判定：${wApoOk ? "OK" : "NG"}）`),
+      L2(`商談完工率： ${wKankoRate}% ${mark(wKankoOk)}（判定：${wKankoOk ? "OK" : "NG"}）`),
+      ``,
+      `◉ 現状のボトルネック分析 & 対策`,
+      marks(body.issue, "（課題と対策を記入）").split("\n").map((x) => (x ? (x.startsWith("◉") ? L2(x.slice(2)) : x) : x)).join("\n")
     ];
     extra.forEach((x, i) => {
-      out.push(``, `${i + 3}. ${x.title}`, ``, (x.text || "").trim() || "* （記入）");
+      out.push(``, `${i + 3}. ${x.title}`, ``, marks(x.text, "（記入）"));
     });
-    out.push(``, `${extra.length + 3}. 次回アクションアイテムの決定（5分）`, ``, (body.next || "").trim() || "* ");
+    out.push(``, `${extra.length + 3}. 次回アクションアイテムの決定（5分）`, ``, marks(body.next, "（だれが・何を・いつまでに）"));
     return out.join("\n");
   }, [stats, targets, goal, month, week, branch, body, date]);
 
@@ -9851,7 +9866,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v119</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v120</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

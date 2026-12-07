@@ -343,8 +343,12 @@ const MEMBERS = [
 /* ───────── 戦闘力 ─────────
    対応 + アプ×16 + アポ×80 + 商談×400 + 契約×1000 − キャンセル×500
    商談は有効商談（未商談を除いたもの）。
-   契約はキャンセルになった分も数えるので、キャンセル1件は差し引き600点になります。 */
+   契約はキャンセルになった分も数えるので、キャンセル1件は差し引き500点になります。 */
 const POWER_WEIGHT = { taio: 1, apu: 16, apo: 80, shodan: 400, keiyaku: 1000, cancel: -500 };
+
+/* 「週次報告 → 戦闘力ランキング（コピー用）」に出さない人。
+   ここに名前を足すと、その人はコピー用のテキストから外れます */
+const POWER_TEXT_EXCLUDE = ["森野", "斉藤", "橋本"];
 const POWER_PARTS = [
   { key: "taio", label: "対応" },
   { key: "apu", label: "アプ" },
@@ -7560,7 +7564,7 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
       : powerRange === "lastweek" ? (d) => lastW.has(d)
       : (d) => monthOf(d) === month;
     return powerRows(logs || [], deals || [], inRange, branch)
-      .filter((r) => r.active)
+      .filter((r) => r.active && POWER_TEXT_EXCLUDE.indexOf(r.name) < 0)
       .sort((a, b) => b.power - a.power || a.name.localeCompare(b.name, "ja"))
       .map((r) => `${r.name}${r.power}`)
       .join("\n");
@@ -7797,7 +7801,7 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
           <span className="text-xs text-slate-500">{powerCopied}</span>
         </div>
         <p className="mt-3 text-xs leading-relaxed text-slate-500">
-          戦闘力の高い順です。その期間に動きがなかった人は出ません。支店は上の「支店」の選択に合わせています。
+          戦闘力の高い順です。{POWER_TEXT_EXCLUDE.join("・")}さんは出ません。その期間に動きがなかった人も出ません。支店は上の「支店」の選択に合わせています。
         </p>
       </div>
     </>
@@ -9728,7 +9732,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v114</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v115</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

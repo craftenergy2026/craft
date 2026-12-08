@@ -9282,6 +9282,9 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
       ``,
       `【直近の週間実績（${w.range || week}）】`,
       L2(`対応数： ${w.taio || 0} ｜ アポ数： ${w.apo || 0}件 ｜ 商談数： ${w.shodan || 0}件 ｜ 完工数： ${w.kanko || 0}件`),
+      L2(`週間目標に対して： アポ ${w.apo || 0} / ${wApoGoal}件（達成率 ${pct(w.apo || 0, wApoGoal)}%）`
+        + ` ｜ 商談 ${w.shodan || 0} / ${n1(wShodanGoal)}件（達成率 ${pct(w.shodan || 0, wShodanGoal)}%）`
+        + ` ｜ 完工 ${w.kanko || 0} / ${n1(wKankoGoal)}件（達成率 ${pct(w.kanko || 0, wKankoGoal)}%）`),
       L2(`1人1日あたり： 対応 ${per1(ph.taio)} ｜ アポ ${per1(ph.apo)}（延べ出勤 ${ph.shukkin}人日／対応・アプ・アポの入力がある日だけ・${MANAGER_NAMES.join("・")}を除く）`),
       L2(`商談アポ率： ${wApoRate}% ${mark(wApoOk)}（判定：${wApoOk ? "OK" : "NG"}）`),
       L2(`商談完工率： ${wKankoRate}% ${mark(wKankoOk)}（判定：${wKankoOk ? "OK" : "NG"}）`),
@@ -9877,7 +9880,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v123</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v124</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

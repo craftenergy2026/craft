@@ -7616,6 +7616,9 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
     const B = stats.base || {};
     const n0 = (k) => Number(B[k] || 0);
     const keiyaku = n0("keiyaku"), kanko = n0(kankoKey), sales = n0("sales");
+    /* 契約はキャンセルになった分も1件として数えます（幹部会議と同じ） */
+    const cancelCount = Number(stats.cancelCount || 0);
+    const keiyakuAll = keiyaku + cancelCount;
     /* もう一方の数え方。報告に併記して、見る人が迷わないようにします */
     const kankoOther = n0(kankoKey === "kankoDone" ? "kanko" : "kankoDone");
     const apo = n0("apo"), shodan = n0("shodan");
@@ -7635,6 +7638,10 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
     const weekApoTarget = manual.weekApo != null ? manual.weekApo
       : (branchUsesBranchGoal(branch) ? weekApoGoalOf(week, month)
         : (tApo > 0 ? Math.round(tApo / weeks.length) : 0));
+    /* 週の商談・完工の目標は、週のアポ目標に歩留まりをかけたものです */
+    const n1 = (v) => String(Math.round(v * 10) / 10);
+    const weekShodanTarget = (weekApoTarget * kpiRate("apoRate", goal.shodanApoRate)) / 100;
+    const weekKankoTarget = (weekShodanTarget * kpiRate("kankoRate", goal.shodanKankoRate)) / 100;
 
     /* 完工した人を、完工数→売上の順に並べます */
     const rank = names
@@ -7672,7 +7679,7 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
 
     return [
       `【${month}月 進捗報告】`,
-      `進捗報告ー！🔥${keiyaku}契約`,
+      `進捗報告ー！🔥${keiyakuAll}契約${cancelCount > 0 ? `（うちキャンセル${cancelCount}）` : ""}`,
       kankoKey === "kankoDone"
         ? `${kanko}/${tKanko}完工（契約ベースでは${kankoOther}）`
         : `${kanko}/${tKanko}完工（うち完工済み${kankoOther}）`,
@@ -7682,6 +7689,8 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
       `商談アポ率：${pct(shodan, apo)}％（目標${kpiRate("apoRate", goal.shodanApoRate)}％）`,
       `商談完工率：${pct(kanko, shodan)}％（目標${kpiRate("kankoRate", goal.shodanKankoRate)}％）`,
       `週間アポ：${w.apo || 0}（目標${weekApoTarget}）　※${w.range || week}`,
+      `週間商談：${w.shodan || 0}件（目標${n1(weekShodanTarget)}）`,
+      `週間完工：${w.kanko || 0}件（目標${n1(weekKankoTarget)}）`,
       ``,
       ...rank.map((x, i) => `${MEDAL[i] || i + 1 + "位"}　${x.name}　${x.kanko}完工（${yen(x.sales)}）`),
       ``,
@@ -9879,7 +9888,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v125</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v126</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

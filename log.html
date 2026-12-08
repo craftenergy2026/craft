@@ -7616,9 +7616,6 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
     const B = stats.base || {};
     const n0 = (k) => Number(B[k] || 0);
     const keiyaku = n0("keiyaku"), kanko = n0(kankoKey), sales = n0("sales");
-    /* 契約はキャンセルになった分も1件として数えます（幹部会議と同じ） */
-    const cancelCount = Number(stats.cancelCount || 0);
-    const keiyakuAll = keiyaku + cancelCount;
     /* もう一方の数え方。報告に併記して、見る人が迷わないようにします */
     const kankoOther = n0(kankoKey === "kankoDone" ? "kanko" : "kankoDone");
     const apo = n0("apo"), shodan = n0("shodan");
@@ -7679,7 +7676,7 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
 
     return [
       `【${month}月 進捗報告】`,
-      `進捗報告ー！🔥${keiyakuAll}契約${cancelCount > 0 ? `（うちキャンセル${cancelCount}）` : ""}`,
+      `進捗報告ー！🔥${keiyaku}契約`,
       kankoKey === "kankoDone"
         ? `${kanko}/${tKanko}完工（契約ベースでは${kankoOther}）`
         : `${kanko}/${tKanko}完工（うち完工済み${kankoOther}）`,
@@ -9284,8 +9281,6 @@ function Agenda({ stats, targets, goal, month, setMonth, branch, setBranch, logs
       `【${month}月 月間進捗】`,
       L2(`月間売上： ${Number(sales).toLocaleString("ja-JP")}円${tSales ? `（達成率 ${pct(sales, tSales)}%）` : ""}`),
       L2(`月間アポ： ${apo} / ${tApo}件（達成率 ${pct(apo, tApo)}%${tShukkin ? ` ※出勤進捗 ${pct(shukkin, tShukkin)}%` : ""}）`),
-      L2(`週間商談（${w.range || week}）： ${w.shodan || 0} / ${n1(wShodanGoal)}件（達成率 ${pct(w.shodan || 0, wShodanGoal)}%）`),
-      L2(`週間完工（${w.range || week}）： ${w.kanko || 0} / ${n1(wKankoGoal)}件（達成率 ${pct(w.kanko || 0, wKankoGoal)}%）`),
       L2(`実績数値： 商談 ${shodan}件 ｜ 契約 ${keiyaku + cancelCount}件${cancelCount > 0 ? `（うちキャンセル ${cancelCount}件）` : ""} ｜ 完工見込み ${kanko}件`
         + (kanko > kankoZumi ? `（うち完工済み ${kankoZumi}件・工事待ち ${kanko - kankoZumi}件）` : "")),
       L2(`商談アポ率： ${apoRate}% ${mark(apoOk)}（目標${gApoRate}%）`),
@@ -9888,7 +9883,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v126</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v127</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

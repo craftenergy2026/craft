@@ -8302,8 +8302,14 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
 
   const kpi = leaderKpiOf(month);
   const M = stats.members || {};
-  /* 月曜はじまり・日曜締めのまるごと1週間。月をまたぐ週も切りません */
-  const weeks = monWeekDefsOf(month);
+  /* 月曜はじまり・日曜締めのまるごと1週間。月をまたぐ週も切りません。
+     月初の週も前週と比べられるよう、前の月の最終週を1つ先頭に足します */
+  const weeks = (() => {
+    const list = monWeekDefsOf(month);
+    const p0 = mdPlus(list[0].start, -7);
+    const prev = { start: p0, range: `${p0}〜${mdPlus(p0, 6)}`, full: `${p0}〜${mdPlus(p0, 6)}`, pre: true };
+    return [prev].concat(list);
+  })();
   const r1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
   const pct = (a, b) => (b > 0 ? (a / b) * 100 : 0);
 
@@ -8487,7 +8493,7 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
             <Tile label="完工" now={mKan} goal={kpi.team.kanko} big
               sub={`うち完工済み ${mDone}／売上 ${yen(mSales)}`} />
             <Tile label="アポ" now={mApo} goal={goalApo} big
-              sub={`週あたり ${r1(mApo / Math.max(1, rows.filter((w) => w.goal.apo > 0).length))}`} />
+              sub={`週あたり ${r1(mApo / Math.max(1, rows.filter((w) => !w.pre && w.goal.apo > 0).length))}`} />
             <Tile label="商談" now={mSho} goal={goalSho}
               sub={`商談アポ率 ${r1(pct(mSho, mApo))}%（目標${kpi.apoRate}%）`} />
             <Tile label="対応" now={mTaio}
@@ -8505,7 +8511,7 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
 
       {/* ── 週ごと ── */}
       <section className="mb-10">
-        <SectionTitle note="月曜はじまり・日曜締めのまるごと1週間。月をまたぐ週も切りません。目標に届いた週は緑">週ごとの推移</SectionTitle>
+        <SectionTitle note="月曜はじまり・日曜締めのまるごと1週間。前週と比べられるよう、先頭に前の月の最終週を入れています。目標に届いた週は緑">週ごとの推移</SectionTitle>
         <Card className="p-5 sm:p-6">
           <div className="w-full overflow-x-auto">
             <table className="w-full min-w-[640px] text-sm">
@@ -8523,7 +8529,9 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
                   const g = (now, goal) => (goal > 0 && now >= goal ? "font-bold text-emerald-600" : "text-slate-700");
                   return (
                     <tr key={w.start} className="border-b border-slate-50 last:border-0">
-                      <td className="px-3 py-2.5 text-left text-xs font-semibold text-slate-700">{w.full}</td>
+                      <td className={`px-3 py-2.5 text-left text-xs font-semibold ${w.pre ? "text-slate-400" : "text-slate-700"}`}>
+                        {w.full}{w.pre && <span className="ml-1 font-normal text-[10px] text-slate-400">前週</span>}
+                      </td>
                       <td className={`${td} ${g(w.apo, w.goal.apo)}`}>
                         {w.apo}<span className="text-[10px] text-slate-400"> / {w.goal.apo}</span>
                       </td>
@@ -8724,7 +8732,9 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
                   const myApo = Math.round(w.goal.apo / headCount);
                   return (
                     <tr key={w.start} className="border-b border-slate-50 last:border-0">
-                      <td className="px-3 py-2.5 text-left text-xs font-semibold text-slate-700">{w.full}</td>
+                      <td className={`px-3 py-2.5 text-left text-xs font-semibold ${w.pre ? "text-slate-400" : "text-slate-700"}`}>
+                        {w.full}{w.pre && <span className="ml-1 font-normal text-[10px] text-slate-400">前週</span>}
+                      </td>
                       <td className={`${td} ${w.apo >= myApo && myApo > 0 ? "font-bold text-emerald-600" : down("apo") ? "text-amber-600" : ""}`}>
                         {w.apo}<span className="text-[10px] text-slate-400"> / {myApo}</span>
                       </td>
@@ -9921,7 +9931,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v129</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v130</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

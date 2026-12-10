@@ -8273,14 +8273,15 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
   const r1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
   const pct = (a, b) => (b > 0 ? (a / b) * 100 : 0);
 
-  /* その週に、その月の土日が何日あるか。月をまたぐ週の目標を実態に合わせます */
+  /* 週は土曜はじまり・金曜締めのまるごと1週間で見ます。
+     月をまたぐ週も切らないので、前週との比較がそのままできます。
+     目標も、その週に入っている土日の数（通常は土1日・日1日）で出します */
   const weekGoal = (start) => {
     const d0 = new Date(PERIOD.year, monthOf(start) - 1, dayNum(start));
     let sat = 0, sun = 0;
     for (let i = 0; i < 7; i++) {
       const d = new Date(d0);
       d.setDate(d.getDate() + i);
-      if (d.getMonth() + 1 !== month) continue;
       if (d.getDay() === 6) sat++;
       if (d.getDay() === 0) sun++;
     }
@@ -8346,12 +8347,15 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
   /* ── 週ごと ── */
   const rows = weeks.map((w) => ({
     ...w,
-    label: String(w.range).split("〜")[0],
+    label: String(w.full).split("〜")[0],
     goal: weekGoal(w.start),
-    ...teamWeekAgg(logs, deals, t.members, w.start, { month }),
+    ...teamWeekAgg(logs, deals, t.members, w.start),
   }));
-  const goalApo = rows.reduce((a, w) => a + w.goal.apo, 0);
-  const goalSho = rows.reduce((a, w) => a + w.goal.shodan, 0);
+  /* 月の目標は、週の合計ではなく、その月に入っている土日の数から出します
+     （週がはみ出すぶんを二重に数えないため） */
+  const mWk = weekendCountOf(month);
+  const goalApo = mWk.sat * kpi.team.sat + mWk.sun * kpi.team.sun;
+  const goalSho = Math.round((kpi.team.shodan * (mWk.sat + mWk.sun)) / 2);
 
   /* ── メンバーごと（今月） ── */
   const people = t.members
@@ -8369,16 +8373,16 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
   ];
   const matrix = t.members.map((n) => ({
     n,
-    cells: weeks.map((w) => teamWeekAgg(logs, deals, [n], w.start, { month })),
+    cells: weeks.map((w) => teamWeekAgg(logs, deals, [n], w.start)),
   }));
 
   /* ── メンバー1人の週ごと ── */
   const target = t.members.indexOf(who) >= 0 ? who : t.members[0];
   const solo = weeks.map((w) => ({
     ...w,
-    label: String(w.range).split("〜")[0],
+    label: String(w.full).split("〜")[0],
     goal: weekGoal(w.start),
-    ...teamWeekAgg(logs, deals, [target], w.start, { month }),
+    ...teamWeekAgg(logs, deals, [target], w.start),
   }));
   const headCount = Math.max(1, t.members.length);
 
@@ -8467,7 +8471,7 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
 
       {/* ── 週ごと ── */}
       <section className="mb-10">
-        <SectionTitle note="土曜はじまり。目標に届いた週は緑">週ごとの推移</SectionTitle>
+        <SectionTitle note="土曜はじまり・金曜締めのまるごと1週間。月をまたぐ週は前の月の土日も入ります。目標に届いた週は緑">週ごとの推移</SectionTitle>
         <Card className="p-5 sm:p-6">
           <div className="w-full overflow-x-auto">
             <table className="w-full min-w-[640px] text-sm">
@@ -8485,7 +8489,7 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
                   const g = (now, goal) => (goal > 0 && now >= goal ? "font-bold text-emerald-600" : "text-slate-700");
                   return (
                     <tr key={w.start} className="border-b border-slate-50 last:border-0">
-                      <td className="px-3 py-2.5 text-left text-xs font-semibold text-slate-700">{w.range}</td>
+                      <td className="px-3 py-2.5 text-left text-xs font-semibold text-slate-700">{w.full}</td>
                       <td className={`${td} ${g(w.apo, w.goal.apo)}`}>
                         {w.apo}<span className="text-[10px] text-slate-400"> / {w.goal.apo}</span>
                       </td>
@@ -8686,7 +8690,7 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
                   const myApo = Math.round(w.goal.apo / headCount);
                   return (
                     <tr key={w.start} className="border-b border-slate-50 last:border-0">
-                      <td className="px-3 py-2.5 text-left text-xs font-semibold text-slate-700">{w.range}</td>
+                      <td className="px-3 py-2.5 text-left text-xs font-semibold text-slate-700">{w.full}</td>
                       <td className={`${td} ${w.apo >= myApo && myApo > 0 ? "font-bold text-emerald-600" : down("apo") ? "text-amber-600" : ""}`}>
                         {w.apo}<span className="text-[10px] text-slate-400"> / {myApo}</span>
                       </td>
@@ -9883,7 +9887,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v127</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v128</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

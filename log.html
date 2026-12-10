@@ -8511,14 +8511,14 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
 
       {/* ── 週ごと ── */}
       <section className="mb-10">
-        <SectionTitle note="月曜はじまり・日曜締めのまるごと1週間。前週と比べられるよう、先頭に前の月の最終週を入れています。目標に届いた週は緑">週ごとの推移</SectionTitle>
+        <SectionTitle note="月曜はじまり・日曜締めのまるごと1週間。先頭は前の月の最終週です。「アポ」は平日も含めた週の合計、「土日計」はリーダー会議と同じ土日だけの数字で、週の目標23と比べます">週ごとの推移</SectionTitle>
         <Card className="p-5 sm:p-6">
           <div className="w-full overflow-x-auto">
             <table className="w-full min-w-[640px] text-sm">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50">
                   <th className={`${th} text-left`}>週</th>
-                  {["アポ", "土", "日", "商談", "商談アポ率", "完工", "対応", "出勤"].map((h) => (
+                  {["アポ", "土日計", "土", "日", "商談", "商談アポ率", "完工", "対応", "出勤"].map((h) => (
                     <th key={h} className={`${th} text-right`}>{h}</th>
                   ))}
                 </tr>
@@ -8532,8 +8532,10 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
                       <td className={`px-3 py-2.5 text-left text-xs font-semibold ${w.pre ? "text-slate-400" : "text-slate-700"}`}>
                         {w.full}{w.pre && <span className="ml-1 font-normal text-[10px] text-slate-400">前週</span>}
                       </td>
-                      <td className={`${td} ${g(w.apo, w.goal.apo)}`}>
-                        {w.apo}<span className="text-[10px] text-slate-400"> / {w.goal.apo}</span>
+                      <td className={td}>{w.apo}</td>
+                      {/* 土日計：リーダー会議のアジェンダに出る「アポ」と同じ数字です */}
+                      <td className={`${td} ${g(w.sat + w.sun, w.goal.apo)}`}>
+                        {w.sat + w.sun}<span className="text-[10px] text-slate-400"> / {w.goal.apo}</span>
                       </td>
                       <td className={`${td} ${g(w.sat, w.goal.sat)}`}>{w.sat}</td>
                       <td className={`${td} ${g(w.sun, w.goal.sun)}`}>{w.sun}</td>
@@ -8719,7 +8721,7 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50">
                   <th className={`${th} text-left`}>週</th>
-                  {["アポ", "土", "日", "商談", "完工", "対応", "アプ", "出勤", "対応アプ率", "アプアポ率", "商談アポ率", "1日アポ"].map((h) => (
+                  {["アポ", "土日計", "土", "日", "商談", "完工", "対応", "アプ", "出勤", "対応アプ率", "アプアポ率", "商談アポ率", "1日アポ"].map((h) => (
                     <th key={h} className={`${th} text-right`}>{h}</th>
                   ))}
                 </tr>
@@ -8735,8 +8737,10 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
                       <td className={`px-3 py-2.5 text-left text-xs font-semibold ${w.pre ? "text-slate-400" : "text-slate-700"}`}>
                         {w.full}{w.pre && <span className="ml-1 font-normal text-[10px] text-slate-400">前週</span>}
                       </td>
-                      <td className={`${td} ${w.apo >= myApo && myApo > 0 ? "font-bold text-emerald-600" : down("apo") ? "text-amber-600" : ""}`}>
-                        {w.apo}<span className="text-[10px] text-slate-400"> / {myApo}</span>
+                      <td className={`${td} ${down("apo") ? "text-amber-600" : ""}`}>{w.apo}</td>
+                      {/* 土日計：リーダー会議と同じ、土日だけの数字 */}
+                      <td className={`${td} ${w.sat + w.sun >= myApo && myApo > 0 ? "font-bold text-emerald-600" : ""}`}>
+                        {w.sat + w.sun}<span className="text-[10px] text-slate-400"> / {myApo}</span>
                       </td>
                       <td className={td}>{w.sat}</td>
                       <td className={td}>{w.sun}</td>
@@ -8753,19 +8757,24 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
                   );
                 })}
                 <tr className="bg-slate-50">
+                  {/* 月計は、先頭に足した前の月の週を除いて数えます */}
                   <td className="px-3 py-2.5 text-left text-xs font-bold text-slate-700">月計</td>
-                  {["apo", "sat", "sun", "shodan", "kanko", "taio", "apu", "shukkin"].map((k) => (
-                    <td key={k} className={`${td} font-bold text-slate-900`}>
-                      {solo.reduce((a, w) => a + w[k], 0)}
-                    </td>
-                  ))}
+                  {(() => {
+                    const inMonth = solo.filter((w) => !w.pre);
+                    const sumK = (k) => inMonth.reduce((a, w) => a + w[k], 0);
+                    const cells = [sumK("apo"), sumK("sat") + sumK("sun"), sumK("sat"), sumK("sun"),
+                      sumK("shodan"), sumK("kanko"), sumK("taio"), sumK("apu"), sumK("shukkin")];
+                    return cells.map((v, i) => (
+                      <td key={i} className={`${td} font-bold text-slate-900`}>{v}</td>
+                    ));
+                  })()}
                   <td className={td} colSpan={4} />
                 </tr>
               </tbody>
             </table>
           </div>
           <p className="mt-3 text-[11px] text-slate-400">
-            アポの右の数字は、チームの週目標を{headCount}名で割った1人あたりの目安です。前の週より減った数字はオレンジ
+            土日計の右の数字は、チームの週目標を{headCount}名で割った1人あたりの目安です。「アポ」は平日も含めた週の合計で、前の週より減ったらオレンジ
           </p>
         </Card>
       </section>
@@ -8858,7 +8867,8 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
               </thead>
               <tbody>
                 {matrix.map((r) => {
-                  const total = r.cells.reduce((a, c) => a + c[metric], 0);
+                  /* 月計は、先頭に足した前の月の週を除いて数えます */
+                  const total = r.cells.reduce((a, c, i) => a + (weeks[i] && weeks[i].pre ? 0 : c[metric]), 0);
                   return (
                     <tr key={r.n} className="border-b border-slate-50 last:border-0">
                       <td className="px-3 py-2.5 text-left font-semibold text-slate-800">
@@ -9931,7 +9941,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v130</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v131</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

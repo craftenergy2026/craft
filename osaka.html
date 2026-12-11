@@ -65,6 +65,15 @@ label.f input,label.f select{margin-top:4px}
 .btn.small{font-size:12px;padding:5px 10px}
 .btn.danger{background:#fff;color:var(--shu);border-color:#E8BDB4}
 .btn:disabled{opacity:.45;cursor:not-allowed}
+.f textarea{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:var(--surface);
+  border:1px solid var(--line);border-radius:8px;padding:7px 9px;resize:vertical}
+.cmt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--surface)}
+.cmt .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin-bottom:4px}
+.cmt .d{font-weight:700;font-size:13px}
+.cmt .by{font-size:12px;color:var(--accent);font-weight:600}
+.cmt .at{font-size:11px;color:var(--muted)}
+.cmt .body{font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.cmt .x{margin-left:auto}
 .fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));align-items:end}
 
 .tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -105,7 +114,7 @@ table.t tbody tr:hover{background:#F8FAFD}
 
 <header>
   <div class="hrow">
-    <div class="brand"><h1>大阪支店 営業ログ</h1><span id="verTxt">画面 v5</span></div>
+    <div class="brand"><h1>大阪支店 営業ログ</h1><span id="verTxt">画面 v6</span></div>
     <span class="label-sm" style="color:rgba(255,255,255,.8)">あなた</span>
     <select id="who" style="max-width:9em"></select>
     <span class="pill" id="modePill">接続中…</span>
@@ -166,6 +175,22 @@ table.t tbody tr:hover{background:#F8FAFD}
         日報入力の「この日の商談から入れる」を押すと、その日にここで登録した件数が日報に入ります。
       </p>
       <div class="tscroll" style="margin-top:12px"><table class="t" id="myDeals"></table></div>
+    </div>
+
+    <div class="panel">
+      <h3>コメント <span class="label-sm" id="cmtWho"></span></h3>
+      <div class="fields">
+        <label class="f" for="c-date">日付<input id="c-date" type="date"></label>
+        <label class="f" for="c-by">記入者<select id="c-by"></select></label>
+        <button class="btn" id="addComment">コメントを残す</button>
+      </div>
+      <label class="f" style="margin-top:10px" for="c-text">内容
+        <textarea id="c-text" rows="3" placeholder="その日の様子、決めたこと、次にやること など"></textarea>
+      </label>
+      <p class="note" style="margin-top:8px">
+        日付ごとに残ります。新しく足しても前のコメントは消えません。消せるのは自分が書いたものだけです。
+      </p>
+      <div id="cmtList" style="margin-top:14px"></div>
     </div>
   </section>
 
@@ -298,6 +323,7 @@ const RATES = [
   { nm: "アポ商談率", from: "apo",     to: "shodan" },
   { nm: "商談契約率", from: "shodan",  to: "keiyaku" }
 ];
+let COMMENTS = {};
 const WHO_KEY = "osaka-log-who";
 const TAB_KEY = "osaka-log-tab";
 
@@ -656,7 +682,45 @@ function renderMembers() {
     "</div>").join("");
 }
 
-function renderAll() { renderMy(); renderInput(); renderTeam(); renderTargets(); renderMembers(); }
+/* コメント。新しいものが上。日付ごとにまとめて出します */
+function renderComments() {
+  if (!$("#cmtList")) return;
+  $("#cmtWho").textContent = ME + " さんについて";
+  const sel = $("#c-by");
+  if (sel) {
+    const keep = sel.value && MEMBERS.indexOf(sel.value) >= 0 ? sel.value : ME;
+    sel.innerHTML = MEMBERS.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");
+    sel.value = keep;
+  }
+  if (!$("#c-date").value) $("#c-date").value = TODAY;
+
+  const list = (COMMENTS[ME] || []).slice().sort((x, y) => {
+    const dx = x.date || "", dy = y.date || "";
+    if (dx !== dy) return dx < dy ? 1 : -1;
+    return n0(y.at) - n0(x.at);
+  });
+  if (!list.length) {
+    $("#cmtList").innerHTML = '<p class="note">まだコメントはありません。</p>';
+    return;
+  }
+  const stamp = (at) => {
+    if (!at) return "";
+    const t = new Date(n0(at));
+    return md(ymd(t)) + " " + pad(t.getHours()) + ":" + pad(t.getMinutes());
+  };
+  $("#cmtList").innerHTML = list.map((c) =>
+    '<div class="cmt">' +
+      '<div class="head">' +
+        '<span class="d">' + esc(c.date ? md(c.date) + "（" + dowOf(c.date) + "）" : "日付なし") + "</span>" +
+        '<span class="by">' + esc(c.by || "") + "</span>" +
+        '<span class="at">' + esc(stamp(c.at)) + " 記入</span>" +
+        (c.by === ME ? '<span class="x"><button class="btn ghost small danger" data-cdel="' + esc(c.id) + '">消す</button></span>' : "") +
+      "</div>" +
+      '<div class="body">' + esc(c.text || "") + "</div>" +
+    "</div>").join("");
+}
+
+function renderAll() { renderMy(); renderInput(); renderTeam(); renderTargets(); renderMembers(); renderComments(); }
 
 function switchTab(name) {
   if (!document.querySelector('section[data-sec="' + name + '"]')) name = "my";
@@ -706,6 +770,20 @@ $("#addDeal").addEventListener("click", async () => {
   $("#d-customer").value = "";
   $("#d-note").value = "";
   $("#d-keiyaku").value = "0";
+});
+
+/* コメントを残す */
+$("#addComment").addEventListener("click", async () => {
+  const text = $("#c-text").value.replace(/\s+$/, "");
+  if (!text) { showErr("コメントを入れてください"); return; }
+  await call("addComment", {
+    about: ME,
+    by: $("#c-by").value || ME,
+    date: $("#c-date").value || TODAY,
+    text
+  }, "コメントを残しました");
+  $("#c-text").value = "";
+  $("#c-date").value = TODAY;   /* 次は今日の日付から書き始められるように戻します */
 });
 
 /* 目標の保存 */
@@ -776,6 +854,11 @@ document.addEventListener("click", async (e) => {
     await call("deleteDeal", t.dataset.ddel, "商談を削除しました");
     return;
   }
+  if (t.dataset.cdel) {
+    if (!confirm("このコメントを消します。元に戻せません。よろしいですか？")) return;
+    await call("deleteComment", t.dataset.cdel, "コメントを消しました");
+    return;
+  }
 });
 
 /* 入力欄の変更 */
@@ -844,11 +927,12 @@ function apply(d) {
   LOGS = ((d && d.logs) || []).map(normLog);
   DEALS = (d && d.deals) || [];
   TARGETS = (d && d.targets) || {};
+  COMMENTS = (d && d.comments) || {};
   if (d && d.members && d.members.length) {
     MEMBERS = d.members.slice();
     fillWho();
   }
-  if (d && d.version) $("#verTxt").textContent = "画面 v5 / " + d.version;
+  if (d && d.version) $("#verTxt").textContent = "画面 v6 / " + d.version;
 }
 
 /* 氏名のプルダウンを作り直します */

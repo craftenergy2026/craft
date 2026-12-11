@@ -7523,7 +7523,7 @@ function LogCheck({ logs, branch, setBranch }) {
   );
 }
 
-function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch, rosterMeta, logs, deals }) {
+function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch, rosterMeta, logs, deals, shared }) {
   const weeks = weekDefsOf(month);
   const thisWeek = weekStartOf(TODAY.date);
   const [week, setWeek] = React.useState(
@@ -7558,6 +7558,28 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
   React.useEffect(() => {
     if (!weeks.some((w) => w.start === week)) setWeek(weeks[0].start);
   }, [month]);
+
+  /* ───────── メンバー別の目標 ─────────
+     週間は「月間 ÷ その月の土日の回数」で出します（12月なら4回） */
+  const weekendsInMonth = Math.max(1, weekendCountOf(month).sat);
+  const targetRows = React.useMemo(() => {
+    const names = reportNames(branch, MEMBERS);
+    const own = ((shared || {}).monthTargets || {})[ymOfMonth(month)] || {};
+    return names.map((n) => {
+      const t = targets[n] || {};
+      const num = (k) => Number(t[k] || 0);
+      const per = (k) => Math.round((num(k) / weekendsInMonth) * 10) / 10;
+      return {
+        name: n,
+        team: teamOf(n, rosterMeta) || "（未所属）",
+        set: !!own[n],
+        apo: num("apo"), shodan: num("shodan"), kanko: num("kanko"),
+        wApo: per("apo"), wShodan: per("shodan"), wKanko: per("kanko"),
+      };
+    });
+  }, [targets, shared, month, branch, rosterMeta, weekendsInMonth]);
+  const targetSum = (k) => targetRows.reduce((x, r) => x + r[k], 0);
+  const r1t = (v) => String(Math.round(v * 10) / 10);
 
   /* ───────── 戦闘力ランキング（コピー用）─────────
      毎週月曜にそのまま貼れるよう、「氏名＋戦闘力」だけの行にします */
@@ -7789,6 +7811,57 @@ function WeeklyReport({ stats, targets, goal, month, setMonth, branch, setBranch
           完工数は契約ベースです（キャンセル登録されたものは除かれます）。支店の完工目標の既定は15件で、上の欄で変えられます。目標はメンバーごとの月間目標の合計で、
           週間アポの目標は月間アポ目標を週数で割った数です。チーム分けは「設定 → メンバー管理」で変えられます。
         </p>
+      </div>
+
+      {/* メンバー別の目標 */}
+      <div className="mt-8 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <h3 className="text-base font-bold text-slate-900">メンバー別の目標（{month}月）</h3>
+        <p className="mt-1 text-xs text-slate-500">
+          週間は 月間 ÷ {weekendsInMonth}（{month}月の土日の回数）です。「自分で設定」が付いていない人は、まだ今月の目標を入れていません。
+        </p>
+        <div className="mt-3 w-full overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
+                <th className="px-3 py-2 text-left font-medium">メンバー</th>
+                <th className="px-3 py-2 text-left font-medium">チーム</th>
+                <th className="px-3 py-2 text-right font-medium">月 アポ</th>
+                <th className="px-3 py-2 text-right font-medium">月 商談</th>
+                <th className="px-3 py-2 text-right font-medium">月 完工</th>
+                <th className="px-3 py-2 text-right font-medium">週 アポ</th>
+                <th className="px-3 py-2 text-right font-medium">週 商談</th>
+                <th className="px-3 py-2 text-right font-medium">週 完工</th>
+              </tr>
+            </thead>
+            <tbody>
+              {targetRows.map((r) => (
+                <tr key={r.name} className="border-b border-slate-50 last:border-0">
+                  <td className="px-3 py-2 text-left font-semibold text-slate-800">
+                    {r.name}
+                    {!r.set && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">未設定</span>}
+                  </td>
+                  <td className="px-3 py-2 text-left text-xs text-slate-500">{r.team}</td>
+                  <td className="px-3 py-2 text-right font-bold tabular-nums text-slate-900">{r.apo}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-slate-700">{r.shodan}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-slate-700">{r.kanko}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-slate-500">{r1t(r.wApo)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-slate-500">{r1t(r.wShodan)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-slate-500">{r1t(r.wKanko)}</td>
+                </tr>
+              ))}
+              <tr className="bg-slate-50 font-bold text-slate-900">
+                <td className="px-3 py-2 text-left">合計</td>
+                <td className="px-3 py-2" />
+                <td className="px-3 py-2 text-right tabular-nums">{targetSum("apo")}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{targetSum("shodan")}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{targetSum("kanko")}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{r1t(targetSum("wApo"))}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{r1t(targetSum("wShodan"))}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{r1t(targetSum("wKanko"))}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* 戦闘力ランキング（コピー用） */}
@@ -9900,7 +9973,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v133</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v134</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">
@@ -10136,6 +10209,7 @@ function App() {
             />}
           {page === "report" && REPORT_VIEWERS.indexOf(me?.name) >= 0 && <WeeklyReport
               rosterMeta={rosterMeta}
+              shared={shared}
               logs={logs}
               deals={deals}
               stats={stats}

@@ -178,18 +178,21 @@ table.t tbody tr:hover{background:#F8FAFD}
     </div>
 
     <div class="panel">
-      <h3>コメント <span class="label-sm" id="cmtWho"></span></h3>
+      <h3>コメント <span class="label-sm">支店長などから、メンバーへのフィードバック</span></h3>
       <div class="fields">
+        <label class="f" for="c-about">だれについて<select id="c-about"></select></label>
+        <label class="f" for="c-by">書く人<select id="c-by"></select></label>
         <label class="f" for="c-date">日付<input id="c-date" type="date"></label>
-        <label class="f" for="c-by">記入者<select id="c-by"></select></label>
         <button class="btn" id="addComment">コメントを残す</button>
       </div>
       <label class="f" style="margin-top:10px" for="c-text">内容
-        <textarea id="c-text" rows="3" placeholder="その日の様子、決めたこと、次にやること など"></textarea>
+        <textarea id="c-text" rows="3" placeholder="良かったところ、直したいところ、次にやること など"></textarea>
       </label>
       <p class="note" style="margin-top:8px">
-        日付ごとに残ります。新しく足しても前のコメントは消えません。消せるのは自分が書いたものだけです。
+        「だれについて」で選んだメンバーのマイ成績に残ります。本人が自分の画面を開けば、いつでも読み返せます。
+        日付ごとに積み上がり、新しく足しても前のコメントは消えません。消せるのは自分が書いたものだけです。
       </p>
+      <h4 id="cmtWho" style="margin:16px 0 0;font-size:13px;color:var(--muted)"></h4>
       <div id="cmtList" style="margin-top:14px"></div>
     </div>
   </section>
@@ -685,22 +688,28 @@ function renderMembers() {
 /* コメント。新しいものが上。日付ごとにまとめて出します */
 function renderComments() {
   if (!$("#cmtList")) return;
-  $("#cmtWho").textContent = ME + " さんについて";
-  const sel = $("#c-by");
-  if (sel) {
-    const keep = sel.value && MEMBERS.indexOf(sel.value) >= 0 ? sel.value : ME;
-    sel.innerHTML = MEMBERS.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");
+  const opts = MEMBERS.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");
+  const fill = (id, fallback) => {
+    const sel = $(id);
+    if (!sel) return fallback;
+    const keep = sel.value && MEMBERS.indexOf(sel.value) >= 0 ? sel.value : fallback;
+    sel.innerHTML = opts;
     sel.value = keep;
-  }
+    return keep;
+  };
+  /* 「だれについて」は、はじめは自分。支店長はここを切り替えて各メンバーに書きます */
+  const about = fill("#c-about", ME);
+  fill("#c-by", ME);
   if (!$("#c-date").value) $("#c-date").value = TODAY;
+  $("#cmtWho").textContent = about + " さんへのコメント";
 
-  const list = (COMMENTS[ME] || []).slice().sort((x, y) => {
+  const list = (COMMENTS[about] || []).slice().sort((x, y) => {
     const dx = x.date || "", dy = y.date || "";
     if (dx !== dy) return dx < dy ? 1 : -1;
     return n0(y.at) - n0(x.at);
   });
   if (!list.length) {
-    $("#cmtList").innerHTML = '<p class="note">まだコメントはありません。</p>';
+    $("#cmtList").innerHTML = '<p class="note">' + esc(about) + " さんへのコメントはまだありません。</p>";
     return;
   }
   const stamp = (at) => {
@@ -777,7 +786,7 @@ $("#addComment").addEventListener("click", async () => {
   const text = $("#c-text").value.replace(/\s+$/, "");
   if (!text) { showErr("コメントを入れてください"); return; }
   await call("addComment", {
-    about: ME,
+    about: $("#c-about").value || ME,
     by: $("#c-by").value || ME,
     date: $("#c-date").value || TODAY,
     text
@@ -864,8 +873,10 @@ document.addEventListener("click", async (e) => {
 /* 入力欄の変更 */
 document.addEventListener("change", async (e) => {
   const el = e.target;
+  if (el.id === "c-about") { renderComments(); return; }
   if (el.id === "who") {
     ME = el.value;
+    if ($("#c-about")) $("#c-about").value = "";   /* コメントの対象も、開いている人に戻します */
     try { localStorage.setItem(WHO_KEY, ME); } catch (err) {}
     EDIT_LOG = null; EDIT_DEAL = null;
     renderAll();

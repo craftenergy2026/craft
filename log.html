@@ -6223,17 +6223,6 @@ function Ranking({ stats, currentUser, month, setMonth, branch, setBranch, logs,
     [logs, deals, month, branch, lastWeekEnd]
   );
 
-  /* 世代別の総戦闘力 */
-  const genGroups = useMemo(() => {
-    const map = {};
-    powerSource.forEach((r) => {
-      const g = genOf(r.name);
-      (map[g] = map[g] || { gen: g, power: 0, members: [] }).power += r.power;
-      map[g].members.push(r);
-    });
-    return Object.values(map).sort((a, b) => b.power - a.power);
-  }, [powerSource, rosterMeta]);
-
   const valueOf = (m, key) =>
     key === "power"
       ? (powerByName[m.name] || {}).power || 0
@@ -6310,35 +6299,6 @@ function Ranking({ stats, currentUser, month, setMonth, branch, setBranch, logs,
 
       {tab === "power" && (
         <>
-          <Card className="mb-5 p-5">
-            <SectionTitle note={`${PERIOD.year}年${month}月の合計`}>世代別 総戦闘力</SectionTitle>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {genGroups.map((g) => {
-                const list = [...g.members].sort((a, b) => b.power - a.power);
-                return (
-                  <div key={g.gen} className="rounded-lg border border-slate-200 bg-slate-50/60 p-4">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-bold text-slate-800">{genLabel(g.gen)}</span>
-                      <span className="text-xs text-slate-400">{g.members.length}名</span>
-                    </div>
-                    <p className="mt-1 text-2xl font-bold tabular-nums" style={{ color: NAVY }}>
-                      {g.power.toLocaleString("ja-JP")}
-                    </p>
-                    <div className="mt-3 space-y-1 border-t border-slate-200 pt-2">
-                      {list.map((r) => (
-                        <div key={r.name} className="flex items-center justify-between gap-2 text-xs">
-                          <span className={r.name === currentUser ? "font-bold text-slate-900" : "text-slate-600"}>
-                            {r.name}
-                          </span>
-                          <span className="tabular-nums text-slate-500">{r.power.toLocaleString("ja-JP")}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
           <p className="mb-5 rounded-lg bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-500 ring-1 ring-slate-100">
             戦闘力 ＝ 対応 ＋ アプ×16 ＋ アポ×80 ＋ 商談×400 ＋ 契約×1000 − キャンセル×500
             （契約はキャンセルになった分も数えます。キャンセル1件は 1000 − 500 で差し引き 500 点です。）
@@ -9941,7 +9901,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v131</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v132</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

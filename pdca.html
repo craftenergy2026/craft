@@ -105,7 +105,11 @@ table.hist tr.on{background:var(--accent-soft)}
 .cmt .x{margin-left:auto}
 .cmt .b{font-size:14px;line-height:1.75;white-space:pre-wrap;word-break:break-word}
 .fail{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px}
-.fail .no{font-weight:800;color:var(--shu);font-size:13px;margin-bottom:6px}
+.fail .no{font-weight:800;color:var(--shu);font-size:13px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.fail .no .spacer{flex:1}
+.suc{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.suc .no{font-weight:800;color:var(--ok);font-size:13px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.suc .no .spacer{flex:1}
 .why{margin-left:10px;padding-left:12px;border-left:2px solid var(--line)}
 </style>
 </head>
@@ -115,7 +119,7 @@ table.hist tr.on{background:var(--accent-soft)}
   <div class="in">
     <div>
       <h1>振り返り</h1>
-      <div class="sub">鬼速PDCA ・ 画面 p6</div>
+      <div class="sub">鬼速PDCA ・ 画面 p7</div>
     </div>
     <span class="spacer"></span>
     <span class="pill" id="whoPill">読み込み中…</span>
@@ -227,8 +231,8 @@ table.hist tr.on{background:var(--accent-soft)}
 
   <div class="panel">
     <h2>⚫︎成功要因</h2>
-    <label class="f"><span class="lbl">①</span><textarea id="suc-0" rows="2"></textarea></label>
-    <label class="f"><span class="lbl">②</span><textarea id="suc-1" rows="2"></textarea></label>
+    <div id="sucBox"></div>
+    <button class="btn ghost small" id="addSuc">＋ 成功要因を増やす</button>
     <h3>⚪︎各事案に対して伸長策</h3>
     <textarea id="growth" rows="4" placeholder="・&#10;・&#10;・"></textarea>
   </div>
@@ -236,6 +240,7 @@ table.hist tr.on{background:var(--accent-soft)}
   <div class="panel">
     <h2>⚫︎失敗要因</h2>
     <div id="failBox"></div>
+    <button class="btn ghost small" id="addFail">＋ 失敗要因を増やす</button>
     <h3>⚪︎各事案に対しての改善策</h3>
     <textarea id="fix" rows="4" placeholder="・&#10;・&#10;・"></textarea>
   </div>
@@ -267,7 +272,7 @@ table.hist tr.on{background:var(--accent-soft)}
 /* ══════════════════════════════════════════
    振り返り（鬼速PDCA）
    営業ログと同じログイン・同じデータを使います。
-   画面 p6
+   画面 p7
    ══════════════════════════════════════════ */
 const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otaoXSf4ApaLzSLK9loCrCP1rkF0e1C483fO-cnoM1bIocFinA/exec";
 const TOKEN_KEY = "craft-sales-token";
@@ -281,6 +286,8 @@ const ymd = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.g
 const WD = ["日","月","火","水","木","金","土"];
 
 let ME = null, DATA = null, TOKEN = "";
+let SUC = ["", ""];
+let FAIL = [];
 let WHO = "";          /* いま見ている人 */
 let WEEK = "";         /* 振り返る週の月曜 "YYYY-MM-DD" */
 let BUSY = false;
@@ -537,6 +544,54 @@ function renderKgiAndResult() {
   window.__kgi = kgi;
 }
 
+/* ①②③… のしるし。4つ目からは数字で続けます */
+const MARK = (i) => ["①","②","③","④","⑤","⑥","⑦","⑧","⑨","⑩","⑪","⑫"][i] || (i + 1) + ".";
+
+/* いま画面に出ている内容を、いったん手元に取り込みます（行を増減しても消えないように） */
+function grabSuccess() {
+  return SUC.map((_, i) => ($("#suc-" + i) ? $("#suc-" + i).value : SUC[i] || ""));
+}
+function grabFailure() {
+  return FAIL.map((f, i) => ($("#f" + i + "-what") ? {
+    what: $("#f" + i + "-what").value,
+    why1: $("#f" + i + "-w1").value,
+    why2: $("#f" + i + "-w2").value,
+    why3: $("#f" + i + "-w3").value,
+    core: $("#f" + i + "-core").value
+  } : f));
+}
+
+function renderSuccess() {
+  $("#sucBox").innerHTML = SUC.map((t, i) =>
+    '<div class="suc"><div class="no">' + MARK(i) + '<span class="spacer"></span>' +
+      (SUC.length > 1 ? '<button class="btn ghost small" data-sucdel="' + i + '">消す</button>' : "") +
+    "</div>" +
+    '<textarea id="suc-' + i + '" rows="2"></textarea></div>').join("");
+  SUC.forEach((t, i) => { $("#suc-" + i).value = t || ""; });
+}
+
+function renderFailure() {
+  $("#failBox").innerHTML = FAIL.map((f, i) =>
+    '<div class="fail"><div class="no">' + MARK(i) + '<span class="spacer"></span>' +
+      (FAIL.length > 1 ? '<button class="btn ghost small" data-faildel="' + i + '">消す</button>' : "") +
+    "</div>" +
+      '<label class="f"><span class="lbl">失敗した事案</span><textarea id="f' + i + '-what" rows="2"></textarea></label>' +
+      '<div class="why">' +
+        '<label class="f"><span class="lbl">why1 ▼</span><textarea id="f' + i + '-w1" rows="2"></textarea></label>' +
+        '<label class="f"><span class="lbl">why2 ▼</span><textarea id="f' + i + '-w2" rows="2"></textarea></label>' +
+        '<label class="f"><span class="lbl">why3 ▼</span><textarea id="f' + i + '-w3" rows="2"></textarea></label>' +
+      "</div>" +
+      '<label class="f" style="margin:0"><span class="lbl">本質課題 →</span><textarea id="f' + i + '-core" rows="2"></textarea></label>' +
+    "</div>").join("");
+  FAIL.forEach((f, i) => {
+    $("#f" + i + "-what").value = f.what || "";
+    $("#f" + i + "-w1").value = f.why1 || "";
+    $("#f" + i + "-w2").value = f.why2 || "";
+    $("#f" + i + "-w3").value = f.why3 || "";
+    $("#f" + i + "-core").value = f.core || "";
+  });
+}
+
 function renderEvals() {
   const ym = ymOf(satOfWeek(WEEK));
   const m = monthRec(WHO, ym) || seedOf(WHO, ym);
@@ -563,28 +618,16 @@ function renderEvals() {
   }
   $("#newKpi").value = rec ? (rec.newKpi || "") : "";
 
-  $("#failBox").innerHTML = [0, 1].map((i) =>
-    '<div class="fail">' +
-      '<div class="no">' + (i === 0 ? "①" : "②") + "</div>" +
-      '<label class="f"><span class="lbl">失敗した事案</span><textarea id="f' + i + '-what" rows="2"></textarea></label>' +
-      '<div class="why">' +
-        '<label class="f"><span class="lbl">why1 ▼</span><textarea id="f' + i + '-w1" rows="2"></textarea></label>' +
-        '<label class="f"><span class="lbl">why2 ▼</span><textarea id="f' + i + '-w2" rows="2"></textarea></label>' +
-        '<label class="f"><span class="lbl">why3 ▼</span><textarea id="f' + i + '-w3" rows="2"></textarea></label>' +
-      "</div>" +
-      '<label class="f" style="margin:0"><span class="lbl">本質課題 →</span><textarea id="f' + i + '-core" rows="2"></textarea></label>' +
-    "</div>").join("");
-  [0, 1].forEach((i) => {
-    const f = rec && rec.failure ? (rec.failure[i] || {}) : {};
-    $("#f" + i + "-what").value = f.what || "";
-    $("#f" + i + "-w1").value = f.why1 || "";
-    $("#f" + i + "-w2").value = f.why2 || "";
-    $("#f" + i + "-w3").value = f.why3 || "";
-    $("#f" + i + "-core").value = f.core || "";
-  });
+  /* 成功要因・失敗要因は増やせます。保存されているぶん（最低2つ）を出します */
+  const sv = (rec && Array.isArray(rec.success)) ? rec.success.slice() : [];
+  while (sv.length < 2) sv.push("");
+  SUC = sv;
+  const fv = (rec && Array.isArray(rec.failure)) ? rec.failure.map((x) => ({ ...x })) : [];
+  while (fv.length < 2) fv.push({ what: "", why1: "", why2: "", why3: "", core: "" });
+  FAIL = fv;
+  renderSuccess();
+  renderFailure();
 
-  $("#suc-0").value = rec ? (rec.success[0] || "") : "";
-  $("#suc-1").value = rec ? (rec.success[1] || "") : "";
   $("#growth").value = rec ? (rec.growth || "") : "";
   $("#fix").value = rec ? (rec.fix || "") : "";
   $("#nextFix").value = rec ? (rec.nextFix || "") : "";
@@ -695,15 +738,17 @@ function sheetText() {
   L.push("○KPI評価");
   [0, 1, 2].forEach((i) => L.push("KPI" + (i + 1) + ": " + v("#kpie-" + i), ""));
   L.push("新規KPI: " + v("#newKpi"), "");
-  L.push("⚫︎成功要因", "① " + v("#suc-0"), "② " + v("#suc-1"), "");
+  L.push("⚫︎成功要因");
+  grabSuccess().forEach((t, i) => L.push(MARK(i) + " " + t));
+  L.push("");
   L.push("⚪︎各事案に対して伸長策", v("#growth"), "");
   L.push("⚫︎失敗要因");
-  [0, 1].forEach((i) => {
-    L.push((i === 0 ? "①" : "②") + " " + v("#f" + i + "-what"));
-    L.push("why1▼ " + v("#f" + i + "-w1"));
-    L.push("why2▼ " + v("#f" + i + "-w2"));
-    L.push("why3▼ " + v("#f" + i + "-w3"));
-    L.push("本質課題", "→ " + v("#f" + i + "-core"), "");
+  grabFailure().forEach((f, i) => {
+    L.push(MARK(i) + " " + (f.what || ""));
+    L.push("why1▼ " + (f.why1 || ""));
+    L.push("why2▼ " + (f.why2 || ""));
+    L.push("why3▼ " + (f.why3 || ""));
+    L.push("本質課題", "→ " + (f.core || ""), "");
   });
   L.push("⚪︎各事案に対しての改善策", v("#fix"), "");
   L.push("◉次ACTION", "○改善策（次回のKDI）", v("#nextFix"), "");
@@ -747,15 +792,9 @@ $("#saveWeek").addEventListener("click", () => {
     kdiEval: [0, 1, 2].map((i) => $("#kdie-" + i).value),
     kpiEval: [0, 1, 2].map((i) => $("#kpie-" + i).value),
     newKpi: $("#newKpi").value,
-    success: [$("#suc-0").value, $("#suc-1").value],
+    success: grabSuccess(),
     growth: $("#growth").value,
-    failure: [0, 1].map((i) => ({
-      what: $("#f" + i + "-what").value,
-      why1: $("#f" + i + "-w1").value,
-      why2: $("#f" + i + "-w2").value,
-      why3: $("#f" + i + "-w3").value,
-      core: $("#f" + i + "-core").value
-    })),
+    failure: grabFailure(),
     fix: $("#fix").value,
     nextFix: $("#nextFix").value,
     nextGrow: $("#nextGrow").value,
@@ -775,6 +814,34 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   if (!confirm("このコメントを消します。元に戻せません。よろしいですか？")) return;
   save("deletePdcaComment", [WEEK, b.dataset.cdel, TOKEN, WHO], $("#cmtMsg"), "コメントを消しました");
+});
+
+$("#addSuc").addEventListener("click", () => {
+  if (SUC.length >= 12) return;
+  SUC = grabSuccess().concat([""]);
+  renderSuccess();
+});
+$("#addFail").addEventListener("click", () => {
+  if (FAIL.length >= 12) return;
+  FAIL = grabFailure().concat([{ what: "", why1: "", why2: "", why3: "", core: "" }]);
+  renderFailure();
+});
+document.addEventListener("click", (e) => {
+  const sd = e.target.closest("[data-sucdel]");
+  if (sd) {
+    const i = Number(sd.dataset.sucdel);
+    SUC = grabSuccess().filter((_, k) => k !== i);
+    if (!SUC.length) SUC = [""];
+    renderSuccess();
+    return;
+  }
+  const fd = e.target.closest("[data-faildel]");
+  if (fd) {
+    const i = Number(fd.dataset.faildel);
+    FAIL = grabFailure().filter((_, k) => k !== i);
+    if (!FAIL.length) FAIL = [{ what: "", why1: "", why2: "", why3: "", core: "" }];
+    renderFailure();
+  }
 });
 
 $("#copyBtn").addEventListener("click", async () => {

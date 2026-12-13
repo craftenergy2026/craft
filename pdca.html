@@ -85,6 +85,13 @@ table.hist tr.on{background:var(--accent-soft)}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .up{color:var(--ok);font-weight:700} .down{color:var(--shu);font-weight:700}
 
+.evalrow{display:grid;gap:10px;grid-template-columns:1fr 1fr;align-items:start;
+  padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
+@media(max-width:700px){ .evalrow{grid-template-columns:1fr} }
+.src{background:#F7F9FC;border-radius:8px;padding:10px 12px}
+.src.empty{color:var(--muted)}
+.srch{font-size:11px;font-weight:800;color:var(--accent);margin-bottom:4px}
+.srcb{font-size:13px;line-height:1.75;white-space:pre-wrap;word-break:break-word}
 .pair{display:grid;gap:10px;grid-template-columns:1fr 1.4fr;align-items:start;
   padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
 .pair label.f{margin:0}
@@ -108,7 +115,7 @@ table.hist tr.on{background:var(--accent-soft)}
   <div class="in">
     <div>
       <h1>振り返り</h1>
-      <div class="sub">鬼速PDCA ・ 画面 p5</div>
+      <div class="sub">鬼速PDCA ・ 画面 p6</div>
     </div>
     <span class="spacer"></span>
     <span class="pill" id="whoPill">読み込み中…</span>
@@ -260,7 +267,7 @@ table.hist tr.on{background:var(--accent-soft)}
 /* ══════════════════════════════════════════
    振り返り（鬼速PDCA）
    営業ログと同じログイン・同じデータを使います。
-   画面 p5
+   画面 p6
    ══════════════════════════════════════════ */
 const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otaoXSf4ApaLzSLK9loCrCP1rkF0e1C483fO-cnoM1bIocFinA/exec";
 const TOKEN_KEY = "craft-sales-token";
@@ -535,20 +542,21 @@ function renderEvals() {
   const m = monthRec(WHO, ym) || seedOf(WHO, ym);
   const rec = weekRec(WHO, WEEK);
   const marks3 = ["①", "②", "③"];
-  const label = (arr, i, head) => {
+  /* 決めた中身は、（1）や └ の行も省かず、そのまま全部出します */
+  const block = (arr, i, head, id) => {
     const full = m && m[arr] && m[arr][i] ? m[arr][i] : "";
-    if (!full) return head + marks3[i] + "（未設定）";
-    const lines = full.split("\n").filter((x) => x.trim());
-    const first = lines[0] || "";
-    const more = lines.length > 1 ? '<span class="hint" style="margin:0">ほか' + (lines.length - 1) + "行</span>" : "";
-    return head + marks3[i] + "：" + esc(first.length > 48 ? first.slice(0, 48) + "…" : first) + " " + more;
+    const rows = Math.min(8, Math.max(2, full.split("\n").length));
+    return '<div class="evalrow">' +
+      '<div class="src' + (full ? "" : " empty") + '">' +
+        '<div class="srch">' + head + marks3[i] + "</div>" +
+        (full ? '<div class="srcb">' + esc(full) + "</div>" : '<div class="srcb">（未設定）</div>') +
+      "</div>" +
+      '<label class="f" style="margin:0"><span class="lbl">' + head + marks3[i] + " の評価</span>" +
+      '<textarea id="' + id + i + '" rows="' + rows + '"></textarea></label>' +
+    "</div>";
   };
-  $("#kdiEvalBox").innerHTML = [0, 1, 2].map((i) =>
-    '<label class="f"><span class="lbl">' + label("kdi", i, "KDI") + "</span>" +
-    '<textarea id="kdie-' + i + '" rows="2"></textarea></label>').join("");
-  $("#kpiEvalBox").innerHTML = [0, 1, 2].map((i) =>
-    '<label class="f"><span class="lbl">' + label("kpi", i, "KPI") + "</span>" +
-    '<textarea id="kpie-' + i + '" rows="2"></textarea></label>').join("");
+  $("#kdiEvalBox").innerHTML = [0, 1, 2].map((i) => block("kdi", i, "KDI", "kdie-")).join("");
+  $("#kpiEvalBox").innerHTML = [0, 1, 2].map((i) => block("kpi", i, "KPI", "kpie-")).join("");
   for (let i = 0; i < 3; i++) {
     $("#kdie-" + i).value = rec ? (rec.kdiEval[i] || "") : "";
     $("#kpie-" + i).value = rec ? (rec.kpiEval[i] || "") : "";

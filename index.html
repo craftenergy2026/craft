@@ -88,6 +88,10 @@
         <span class="t">営業目標ナビ</span>
         <span class="d">月間目標から逆算した行動計画と、日々の振り返り</span>
       </a>
+      <a class="choice" href="./pdca.html">
+        <span class="t">振り返り</span>
+        <span class="d">鬼速PDCA。毎週月曜に、前の土日を振り返る。過去の振り返りも見返せます</span>
+      </a>
       <a class="choice" id="recruitChoice" href="./recruit.html" hidden>
         <span class="t">採用・育成ボード</span>
         <span class="d">応募者の育成進捗、媒体別の歩留まり、継続後の実績（採用担当のみ）</span>
@@ -156,6 +160,7 @@ function showError(msg) {
       var next = new URLSearchParams(location.search).get("next");
       if (next === "navi") { location.href = "./navi.html"; return; }
       if (next === "log") { location.href = "./log.html"; return; }
+      if (next === "pdca") { location.href = "./pdca.html"; return; }
       if (next === "recruit" && res.me.recruiter) { location.href = "./recruit.html"; return; }
       showMenu(res.me);
     } else {
@@ -181,6 +186,7 @@ $("go").addEventListener("click", async function () {
       var next = new URLSearchParams(location.search).get("next");
       if (next === "navi") { location.href = "./navi.html"; return; }
       if (next === "log") { location.href = "./log.html"; return; }
+      if (next === "pdca") { location.href = "./pdca.html"; return; }
       if (next === "recruit" && res.me.recruiter) { location.href = "./recruit.html"; return; }
       showMenu(res.me);
     }

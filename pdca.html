@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>振り返り（鬼速PDCA）｜Craft energy</title>
+<style>
+:root{
+  --bg:#F3F5F8; --surface:#FFFFFF; --ink:#172033; --muted:#5B6577; --line:#DCE1EA;
+  --accent:#1F5A96; --accent-ink:#FFFFFF; --accent-soft:#E3ECF7;
+  --shu:#C8442F; --shu-soft:#FBE7E3; --ok:#2E7D4F; --ok-soft:#E2F2E8;
+  --warn:#A8670F; --warn-soft:#FBF0DC;
+  --font-body:"BIZ UDPGothic","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  --font-num:ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --r:10px;
+  color-scheme:light; box-sizing:border-box;
+}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.65}
+[hidden]{display:none!important}
+.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+
+header.top{background:var(--accent);color:#fff;position:sticky;top:0;z-index:20}
+header.top .in{max-width:900px;margin:0 auto;padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header.top h1{margin:0;font-size:16px;font-weight:800;letter-spacing:.02em}
+header.top .sub{font-size:11px;opacity:.85}
+.spacer{flex:1}
+.ghostbtn{background:rgba(255,255,255,.14);border:0;color:#fff;font:inherit;font-size:12px;
+  padding:5px 11px;border-radius:99px;cursor:pointer}
+.ghostbtn:hover{background:rgba(255,255,255,.24)}
+
+main{max-width:900px;margin:0 auto;padding:16px 14px 80px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px}
+.panel h2{margin:0 0 4px;font-size:15px;font-weight:800;color:var(--accent)}
+.panel h3{margin:18px 0 8px;font-size:14px;font-weight:700;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.panel h3:first-of-type{margin-top:4px}
+.panel h4{margin:14px 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
+.hint{margin:4px 0 0;font-size:12px;color:var(--muted);line-height:1.7}
+.sep{height:1px;background:var(--line);margin:18px 0}
+
+label.f{display:block;font-size:12px;color:var(--muted);margin-bottom:10px}
+label.f > span.lbl{display:block;margin-bottom:3px}
+input[type=text],input[type=number],input[type=date],select,textarea{
+  width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);
+  border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{resize:vertical;line-height:1.7}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+input[readonly],.ro{background:#F7F9FC;color:var(--muted)}
+
+.grid4{display:grid;gap:10px;grid-template-columns:repeat(4,1fr)}
+.grid3{display:grid;gap:10px;grid-template-columns:repeat(3,1fr)}
+.grid2{display:grid;gap:10px;grid-template-columns:repeat(2,1fr)}
+@media(max-width:640px){ .grid4{grid-template-columns:repeat(2,1fr)} .grid3,.grid2{grid-template-columns:1fr} }
+
+.tile{background:var(--accent-soft);border-radius:8px;padding:10px 12px}
+.tile .k{font-size:11px;color:var(--accent);font-weight:700}
+.tile .v{font-size:20px;font-weight:800;font-family:var(--font-num);line-height:1.3}
+.tile .d{font-size:11px;color:var(--muted)}
+.tile.ok{background:var(--ok-soft)} .tile.ok .k{color:var(--ok)}
+.tile.bad{background:var(--shu-soft)} .tile.bad .k{color:var(--shu)}
+
+.btn{background:var(--accent);color:var(--accent-ink);border:0;font:inherit;font-weight:700;font-size:14px;
+  padding:9px 18px;border-radius:8px;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.ghost{background:var(--surface);color:var(--accent);border:1px solid var(--line);font-weight:600}
+.btn.small{font-size:12px;padding:6px 12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+.pill{font-size:11px;padding:2px 9px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:700}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.bad{background:var(--shu-soft);color:var(--shu)}
+
+.msg{font-size:12px;color:var(--ok)}
+.msg.bad{color:var(--shu)}
+.banner{margin:0 0 14px;padding:10px 12px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);font-size:13px}
+
+table.hist{width:100%;border-collapse:collapse;font-size:13px;min-width:520px}
+table.hist th,table.hist td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.hist th{background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:700}
+table.hist th.l,table.hist td.l{text-align:left}
+table.hist tbody tr{cursor:pointer}
+table.hist tbody tr:hover{background:#F7F9FC}
+table.hist tr.on{background:var(--accent-soft)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.up{color:var(--ok);font-weight:700} .down{color:var(--shu);font-weight:700}
+
+.fail{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px}
+.fail .no{font-weight:800;color:var(--shu);font-size:13px;margin-bottom:6px}
+.why{margin-left:10px;padding-left:12px;border-left:2px solid var(--line)}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="in">
+    <div>
+      <h1>振り返り</h1>
+      <div class="sub">鬼速PDCA</div>
+    </div>
+    <span class="spacer"></span>
+    <span class="pill" id="whoPill">読み込み中…</span>
+    <select id="whoSel" hidden style="width:auto;max-width:9em;font-size:13px"></select>
+    <button class="ghostbtn" id="toMenu">メニュー</button>
+    <button class="ghostbtn" id="logout">ログアウト</button>
+  </div>
+</header>
+
+<main>
+  <div class="banner" id="banner" hidden></div>
+
+  <!-- ══ 週をえらぶ ══ -->
+  <div class="panel">
+    <div class="row">
+      <label class="f" style="margin:0;flex:1;min-width:220px">
+        <span class="lbl">振り返る週</span>
+        <select id="weekSel"></select>
+      </label>
+      <button class="btn ghost small" id="copyBtn">この週をコピー</button>
+      <span class="msg" id="copyMsg"></span>
+    </div>
+    <p class="hint" id="weekNote"></p>
+  </div>
+
+  <!-- ══ 月のPLAN・KPI・KDI ══ -->
+  <div class="panel">
+    <h2>◉PLAN（月間）・KPI・KDI</h2>
+    <p class="hint" id="monthNote"></p>
+
+    <h3>◉PLAN（月間）</h3>
+    <div class="grid3">
+      <label class="f"><span class="lbl">アポ数</span><input id="mp-apo" type="number" min="0" inputmode="numeric"></label>
+      <label class="f"><span class="lbl">商談数</span><input id="mp-shodan" type="number" min="0" inputmode="numeric"></label>
+      <label class="f"><span class="lbl">完工数</span><input id="mp-kanko" type="number" min="0" inputmode="numeric"></label>
+    </div>
+
+    <h3>○KPI（課題設定）<span class="hint" style="margin:0">今月ずっと追いかける課題</span></h3>
+    <label class="f"><span class="lbl">1.</span><input id="kpi-0" type="text"></label>
+    <label class="f"><span class="lbl">2.</span><input id="kpi-1" type="text"></label>
+    <label class="f"><span class="lbl">3.</span><input id="kpi-2" type="text"></label>
+
+    <h3>○KDI（実行）<span class="hint" style="margin:0">KPIを動かすために、やりきる行動</span></h3>
+    <label class="f"><span class="lbl">1.</span><input id="kdi-0" type="text"></label>
+    <label class="f"><span class="lbl">2.</span><input id="kdi-1" type="text"></label>
+    <label class="f"><span class="lbl">3.</span><input id="kdi-2" type="text"></label>
+
+    <div class="row">
+      <button class="btn" id="saveMonth">今月のPLAN・KPI・KDIを保存</button>
+      <span class="msg" id="monthMsg"></span>
+    </div>
+  </div>
+
+  <!-- ══ 週のシート ══ -->
+  <div class="panel">
+    <h2>◉PLAN（週間）○KGI</h2>
+    <p class="hint">月間目標を、その月の土日の回数で割った数字を入れてあります。変えられます。</p>
+    <div class="grid4">
+      <label class="f"><span class="lbl">アポ数</span><input id="kgi-apo" type="number" min="0" inputmode="decimal"></label>
+      <label class="f"><span class="lbl">商談数</span><input id="kgi-shodan" type="number" min="0" inputmode="decimal"></label>
+      <label class="f"><span class="lbl">完工数</span><input id="kgi-kanko" type="number" min="0" inputmode="decimal"></label>
+      <label class="f"><span class="lbl">商談アポ率（%）</span><input id="kgi-rate" type="number" min="0" inputmode="decimal"></label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>◉CHECK ○結果</h2>
+    <p class="hint" id="resultNote"></p>
+    <div class="grid4" id="resultTiles"></div>
+    <h3>○KGI達成率</h3>
+    <div class="grid4" id="rateTiles"></div>
+  </div>
+
+  <div class="panel">
+    <h2>○KDI評価</h2>
+    <p class="hint">
+      可否と、否であれば why3 での真因追求。本質課題を再設定します。<br>
+      主観評価はしません。狙った数字に変化が起きているかどうかで、客観的に決めます。
+    </p>
+    <div id="kdiEvalBox"></div>
+
+    <div class="sep"></div>
+
+    <h2>○KPI評価</h2>
+    <p class="hint">
+      狙った数字に変化があれば継続。KDIを実行したのに数字に直結しなかった場合は、KPIを見直します。<br>
+      KDI評価で別の課題が見つかった場合は、ここに書き足してください。
+    </p>
+    <div id="kpiEvalBox"></div>
+    <label class="f"><span class="lbl">新規KPI</span><textarea id="newKpi" rows="2"></textarea></label>
+  </div>
+
+  <div class="panel">
+    <h2>⚫︎成功要因</h2>
+    <label class="f"><span class="lbl">①</span><textarea id="suc-0" rows="2"></textarea></label>
+    <label class="f"><span class="lbl">②</span><textarea id="suc-1" rows="2"></textarea></label>
+    <h3>⚪︎各事案に対して伸長策</h3>
+    <textarea id="growth" rows="4" placeholder="・&#10;・&#10;・"></textarea>
+  </div>
+
+  <div class="panel">
+    <h2>⚫︎失敗要因</h2>
+    <div id="failBox"></div>
+    <h3>⚪︎各事案に対しての改善策</h3>
+    <textarea id="fix" rows="4" placeholder="・&#10;・&#10;・"></textarea>
+  </div>
+
+  <div class="panel">
+    <h2>◉次ACTION</h2>
+    <h3>○改善策 <span class="hint" style="margin:0">次回のKDI</span></h3>
+    <textarea id="nextFix" rows="4" placeholder="・&#10;・&#10;・"></textarea>
+    <h3>○伸長策 <span class="hint" style="margin:0">次回のKDI</span></h3>
+    <textarea id="nextGrow" rows="4" placeholder="・&#10;・&#10;・"></textarea>
+    <div class="sep"></div>
+    <h2>◉仕組み化</h2>
+    <textarea id="system" rows="4"></textarea>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="saveWeek">この週の振り返りを保存</button>
+      <span class="msg" id="weekMsg"></span>
+    </div>
+  </div>
+
+  <!-- ══ 過去の振り返り ══ -->
+  <div class="panel">
+    <h2>これまでの振り返り</h2>
+    <p class="hint">行を押すと、その週の内容が上に出ます。数字は土日の実績です。</p>
+    <div class="scroll"><table class="hist" id="histTable"></table></div>
+  </div>
+</main>
+
+<script>
+/* ══════════════════════════════════════════
+   振り返り（鬼速PDCA）
+   営業ログと同じログイン・同じデータを使います。
+   画面 p1
+   ══════════════════════════════════════════ */
+const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otaoXSf4ApaLzSLK9loCrCP1rkF0e1C483fO-cnoM1bIocFinA/exec";
+const TOKEN_KEY = "craft-sales-token";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const n0 = (v) => { const x = Number(v); return isFinite(x) ? x : 0; };
+const r1 = (v) => Math.round(n0(v) * 10) / 10;
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const WD = ["日","月","火","水","木","金","土"];
+
+let ME = null, DATA = null, TOKEN = "";
+let WHO = "";          /* いま見ている人 */
+let WEEK = "";         /* 振り返る週の月曜 "YYYY-MM-DD" */
+let BUSY = false;
+
+/* ── 週の計算（月曜はじまり・日曜締め）───────────── */
+function mondayOf(iso) {
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return ymd(d);
+}
+function plusDays(iso, n) {
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() + n);
+  return ymd(d);
+}
+/* 会議と同じ考え方。月曜に開いたら、前日の日曜までの1週間を振り返ります */
+function lastDoneWeek(iso) { return plusDays(mondayOf(iso), -7); }
+const weekLabel = (mon) => {
+  const s = mon.slice(5).replace("-", "/");
+  const e = plusDays(mon, 6).slice(5).replace("-", "/");
+  return s + "〜" + e;
+};
+const satOfWeek = (mon) => plusDays(mon, 5);
+const sunOfWeek = (mon) => plusDays(mon, 6);
+const ymOf = (iso) => iso.slice(0, 7);
+/* その月に土曜が何回あるか（週の目標を出すときの割る数） */
+function weekendsInMonth(ym) {
+  const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+  const last = new Date(y, m, 0).getDate();
+  let n = 0;
+  for (let d = 1; d <= last; d++) if (new Date(y, m - 1, d).getDay() === 6) n++;
+  return Math.max(1, n);
+}
+
+/* ── 通信 ───────────────────────────────── */
+async function api(fn, ...args) {
+  if (!API_URL || API_URL.indexOf("script.google.com") < 0) throw new Error("接続先が設定されていません");
+  const res = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ fn, args })
+  });
+  if (!res.ok) throw new Error("サーバーに接続できませんでした");
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data.result;
+}
+function banner(msg) {
+  const el = $("#banner");
+  if (!msg) { el.hidden = true; return; }
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+/* ── ログの数字（土日のみ）───────────────────── */
+/* 日報の日付は "M/D"。年はログ画面と同じ考え方で、今年として扱います */
+const PERIOD_YEAR = new Date().getFullYear();
+function isoOfMd(md) {
+  const p = String(md || "").split("/");
+  if (p.length < 2) return "";
+  const m = Number(p[0]);
+  /* 年をまたいだ直後は、先の月の日付を去年のものとして読みます */
+  let y = PERIOD_YEAR;
+  if (m > new Date().getMonth() + 2) y -= 1;
+  return y + "-" + pad(m) + "-" + pad(Number(p[1]));
+}
+/* その週の土日に、その人が出した数字 */
+function weekendResult(name, mon) {
+  const days = [satOfWeek(mon), sunOfWeek(mon)];
+  let apo = 0, shodan = 0, kanko = 0;
+  (DATA.logs || []).forEach((l) => {
+    const iso = isoOfMd(l.date);
+    if (days.indexOf(iso) < 0) return;
+    const items = Array.isArray(l.items) ? l.items : [];
+    if (l.name === name) apo += n0(l.apo);
+    items.forEach((it) => {
+      const appointer = it.appointer || l.name;
+      if (appointer !== name) return;
+      const keiyaku = n0(it.keiyaku) > 0 ? 1 : 0;
+      const cancelled = n0(it.cancelled) > 0;
+      const mishodan = n0(it.mishodan) > 0;
+      /* 未商談でも契約が生きていれば商談として数えます（営業ログと同じ） */
+      const excluded = mishodan && !(keiyaku > 0 && !cancelled);
+      if (!excluded) shodan += 1;
+      if (keiyaku > 0 && !cancelled) kanko += 1;
+    });
+  });
+  const rate = apo > 0 ? Math.round((shodan / apo) * 1000) / 10 : 0;
+  return { apo, shodan, kanko, rate };
+}
+
+/* ── 保存されているもの ──────────────────────── */
+const monthRec = (who, ym) => (((DATA.pdcaMonth || {})[ym] || {})[who]) || null;
+const weekRec = (who, mon) => (((DATA.pdca || {})[who] || {})[mon]) || null;
+/* 営業ログ側で決めた月間目標（PLANの初期値に使います） */
+function logTarget(who, ym) {
+  const own = ((DATA.monthTargets || {})[ym] || {})[who] || {};
+  const base = (DATA.targets || {})[who] || {};
+  const pick = (k) => (own[k] != null ? n0(own[k]) : n0(base[k]));
+  return { apo: pick("apo"), shodan: pick("shodan"), kanko: pick("kanko") };
+}
+
+/* ── 画面を作る ─────────────────────────────── */
+function fillWeekSelect() {
+  const sel = $("#weekSel");
+  const saved = Object.keys((DATA.pdca || {})[WHO] || {});
+  const base = lastDoneWeek(ymd(new Date()));
+  const set = {};
+  /* 直近12週ぶんと、保存済みの週を並べます */
+  for (let i = 0; i < 12; i++) set[plusDays(base, -7 * i)] = true;
+  saved.forEach((k) => { set[k] = true; });
+  const list = Object.keys(set).sort().reverse();
+  if (!WEEK || list.indexOf(WEEK) < 0) WEEK = base;
+  sel.innerHTML = list.map((k) =>
+    '<option value="' + k + '">' + weekLabel(k) +
+    "（土 " + satOfWeek(k).slice(5).replace("-", "/") + "・日 " + sunOfWeek(k).slice(5).replace("-", "/") + "）" +
+    (weekRec(WHO, k) ? " ✓記入済み" : "") + "</option>").join("");
+  sel.value = WEEK;
+}
+
+function renderMonth() {
+  const ym = ymOf(satOfWeek(WEEK));
+  const rec = monthRec(WHO, ym);
+  const fallback = logTarget(WHO, ym);
+  const plan = rec ? rec.plan : fallback;
+  $("#mp-apo").value = n0(plan.apo);
+  $("#mp-shodan").value = n0(plan.shodan);
+  $("#mp-kanko").value = n0(plan.kanko);
+  for (let i = 0; i < 3; i++) {
+    $("#kpi-" + i).value = rec ? (rec.kpi[i] || "") : "";
+    $("#kdi-" + i).value = rec ? (rec.kdi[i] || "") : "";
+  }
+  $("#monthNote").innerHTML = rec
+    ? Number(ym.slice(5)) + "月ぶんは記入済みです。直すと、同じ月のどの週からも直したものが見えます。"
+    + '<span class="pill" style="margin-left:8px">' + esc(rec.updatedBy || "") + " が記入</span>"
+    : Number(ym.slice(5)) + "月ぶんはまだ記入されていません。PLANには営業ログの月間目標を入れてあります。"
+    + "一度決めたら、その月の週の振り返りはすべてこのKPI・KDIに対して行います。";
+}
+
+function renderKgiAndResult() {
+  const ym = ymOf(satOfWeek(WEEK));
+  const rec = weekRec(WHO, WEEK);
+  const plan = { apo: n0($("#mp-apo").value), shodan: n0($("#mp-shodan").value), kanko: n0($("#mp-kanko").value) };
+  const per = weekendsInMonth(ym);
+  const kgi = rec ? rec.kgi : {
+    apo: r1(plan.apo / per), shodan: r1(plan.shodan / per), kanko: r1(plan.kanko / per),
+    rate: plan.apo > 0 ? r1((plan.shodan / plan.apo) * 100) : 0
+  };
+  $("#kgi-apo").value = kgi.apo;
+  $("#kgi-shodan").value = kgi.shodan;
+  $("#kgi-kanko").value = kgi.kanko;
+  $("#kgi-rate").value = kgi.rate;
+
+  const live = weekendResult(WHO, WEEK);
+  const res = rec && rec.result && (rec.result.apo || rec.result.shodan || rec.result.kanko) ? rec.result : live;
+  $("#resultNote").textContent =
+    satOfWeek(WEEK).slice(5).replace("-", "/") + "（土）・" + sunOfWeek(WEEK).slice(5).replace("-", "/") +
+    "（日）の実績です。営業ログの日報と商談から自動で出しています。";
+  const items = [
+    ["アポ数", res.apo, kgi.apo, "件"],
+    ["商談数", res.shodan, kgi.shodan, "件"],
+    ["完工数", res.kanko, kgi.kanko, "件"],
+    ["商談アポ率", res.rate, kgi.rate, "%"],
+  ];
+  $("#resultTiles").innerHTML = items.map(([k, v, g, u]) => {
+    const ok = n0(g) > 0 && n0(v) >= n0(g);
+    return '<div class="tile ' + (n0(g) > 0 ? (ok ? "ok" : "bad") : "") + '">' +
+      '<div class="k">' + k + "</div>" +
+      '<div class="v">' + r1(v) + '<span style="font-size:12px">' + u + "</span></div>" +
+      '<div class="d">目標 ' + r1(g) + u + "</div></div>";
+  }).join("");
+  $("#rateTiles").innerHTML = items.map(([k, v, g]) => {
+    const p = n0(g) > 0 ? Math.round((n0(v) / n0(g)) * 1000) / 10 : null;
+    return '<div class="tile ' + (p == null ? "" : p >= 100 ? "ok" : "bad") + '">' +
+      '<div class="k">' + k + "</div>" +
+      '<div class="v">' + (p == null ? "–" : p + '<span style="font-size:12px">%</span>') + "</div></div>";
+  }).join("");
+  window.__res = res;
+  window.__kgi = kgi;
+}
+
+function renderEvals() {
+  const ym = ymOf(satOfWeek(WEEK));
+  const m = monthRec(WHO, ym);
+  const rec = weekRec(WHO, WEEK);
+  const label = (arr, i, head) => {
+    const t = m && m[arr] && m[arr][i] ? m[arr][i] : "";
+    return head + (i + 1) + (t ? "：" + esc(t) : "（未設定）");
+  };
+  $("#kdiEvalBox").innerHTML = [0, 1, 2].map((i) =>
+    '<label class="f"><span class="lbl">' + label("kdi", i, "KDI") + "</span>" +
+    '<textarea id="kdie-' + i + '" rows="2"></textarea></label>').join("");
+  $("#kpiEvalBox").innerHTML = [0, 1, 2].map((i) =>
+    '<label class="f"><span class="lbl">' + label("kpi", i, "KPI") + "</span>" +
+    '<textarea id="kpie-' + i + '" rows="2"></textarea></label>').join("");
+  for (let i = 0; i < 3; i++) {
+    $("#kdie-" + i).value = rec ? (rec.kdiEval[i] || "") : "";
+    $("#kpie-" + i).value = rec ? (rec.kpiEval[i] || "") : "";
+  }
+  $("#newKpi").value = rec ? (rec.newKpi || "") : "";
+
+  $("#failBox").innerHTML = [0, 1].map((i) =>
+    '<div class="fail">' +
+      '<div class="no">' + (i === 0 ? "①" : "②") + "</div>" +
+      '<label class="f"><span class="lbl">失敗した事案</span><textarea id="f' + i + '-what" rows="2"></textarea></label>' +
+      '<div class="why">' +
+        '<label class="f"><span class="lbl">why1 ▼</span><textarea id="f' + i + '-w1" rows="2"></textarea></label>' +
+        '<label class="f"><span class="lbl">why2 ▼</span><textarea id="f' + i + '-w2" rows="2"></textarea></label>' +
+        '<label class="f"><span class="lbl">why3 ▼</span><textarea id="f' + i + '-w3" rows="2"></textarea></label>' +
+      "</div>" +
+      '<label class="f" style="margin:0"><span class="lbl">本質課題 →</span><textarea id="f' + i + '-core" rows="2"></textarea></label>' +
+    "</div>").join("");
+  [0, 1].forEach((i) => {
+    const f = rec && rec.failure ? (rec.failure[i] || {}) : {};
+    $("#f" + i + "-what").value = f.what || "";
+    $("#f" + i + "-w1").value = f.why1 || "";
+    $("#f" + i + "-w2").value = f.why2 || "";
+    $("#f" + i + "-w3").value = f.why3 || "";
+    $("#f" + i + "-core").value = f.core || "";
+  });
+
+  $("#suc-0").value = rec ? (rec.success[0] || "") : "";
+  $("#suc-1").value = rec ? (rec.success[1] || "") : "";
+  $("#growth").value = rec ? (rec.growth || "") : "";
+  $("#fix").value = rec ? (rec.fix || "") : "";
+  $("#nextFix").value = rec ? (rec.nextFix || "") : "";
+  $("#nextGrow").value = rec ? (rec.nextGrow || "") : "";
+  $("#system").value = rec ? (rec.system || "") : "";
+}
+
+function renderHistory() {
+  const mine = (DATA.pdca || {})[WHO] || {};
+  const keys = Object.keys(mine).sort().reverse();
+  if (!keys.length) {
+    $("#histTable").innerHTML = '<tbody><tr><td class="l" style="color:var(--muted)">まだ保存された振り返りはありません。</td></tr></tbody>';
+    return;
+  }
+  const arrow = (now, prev) => {
+    if (prev == null) return "";
+    const d = r1(now - prev);
+    if (d === 0) return ' <span style="color:var(--muted)">±0</span>';
+    return d > 0 ? ' <span class="up">+' + d + "</span>" : ' <span class="down">' + d + "</span>";
+  };
+  let h = "<thead><tr><th class='l'>週</th><th>アポ</th><th>商談</th><th>完工</th><th>商談アポ率</th><th>KGI達成</th></tr></thead><tbody>";
+  keys.forEach((k, i) => {
+    const r = mine[k];
+    const res = r.result || {};
+    const prev = i + 1 < keys.length ? ((mine[keys[i + 1]] || {}).result || {}) : null;
+    const g = r.kgi || {};
+    const ach = n0(g.apo) > 0 ? Math.round((n0(res.apo) / n0(g.apo)) * 100) : null;
+    h += "<tr data-week='" + k + "'" + (k === WEEK ? " class='on'" : "") + ">" +
+      "<td class='l'>" + weekLabel(k) + "</td>" +
+      "<td class='num'>" + r1(res.apo) + arrow(n0(res.apo), prev ? n0(prev.apo) : null) + "</td>" +
+      "<td class='num'>" + r1(res.shodan) + arrow(n0(res.shodan), prev ? n0(prev.shodan) : null) + "</td>" +
+      "<td class='num'>" + r1(res.kanko) + arrow(n0(res.kanko), prev ? n0(prev.kanko) : null) + "</td>" +
+      "<td class='num'>" + r1(res.rate) + "%</td>" +
+      "<td class='num'>" + (ach == null ? "–" : ach + "%") + "</td></tr>";
+  });
+  $("#histTable").innerHTML = h + "</tbody>";
+}
+
+function renderAll() {
+  $("#weekNote").textContent =
+    "月曜に開くと、前の土日が入っている週（" + weekLabel(WEEK) + "）が選ばれます。過去の週も選べます。";
+  fillWeekSelect();
+  renderMonth();
+  renderKgiAndResult();
+  renderEvals();
+  renderHistory();
+}
+
+/* ── コピー用のテキスト ───────────────────────── */
+function sheetText() {
+  const ym = ymOf(satOfWeek(WEEK));
+  const m = monthRec(WHO, ym) || { kpi: ["", "", ""], kdi: ["", "", ""] };
+  const res = window.__res || {}, kgi = window.__kgi || {};
+  const v = (id) => ($(id) ? $(id).value : "");
+  const ach = (a, b) => (n0(b) > 0 ? Math.round((n0(a) / n0(b)) * 1000) / 10 + "%" : "–");
+  const L = [];
+  L.push("【鬼速PDCA】");
+  L.push("日付: " + weekLabel(WEEK) + "（土 " + satOfWeek(WEEK) + "・日 " + sunOfWeek(WEEK) + "）");
+  L.push("名前: " + WHO, "");
+  L.push("◉PLAN(月間)");
+  L.push("アポ数: " + v("#mp-apo"), "商談数: " + v("#mp-shodan"), "完工数: " + v("#mp-kanko"), "");
+  L.push("◉PLAN(週間)", "○KGI");
+  L.push("アポ数: " + v("#kgi-apo"), "商談数: " + v("#kgi-shodan"), "完工数: " + v("#kgi-kanko"), "商談アポ率: " + v("#kgi-rate") + "%", "");
+  L.push("◉DO", "○KPI(課題設定)");
+  [0, 1, 2].forEach((i) => L.push(i + 1 + ". " + (m.kpi[i] || "")));
+  L.push("", "○KDI(実行)");
+  [0, 1, 2].forEach((i) => L.push(i + 1 + ". " + (m.kdi[i] || "")));
+  L.push("", "◉CHECK", "○結果");
+  L.push("アポ数: " + r1(res.apo), "商談数: " + r1(res.shodan), "完工数: " + r1(res.kanko), "商談アポ率: " + r1(res.rate) + "%", "");
+  L.push("○KGI達成率:");
+  L.push("アポ " + ach(res.apo, kgi.apo) + " ／ 商談 " + ach(res.shodan, kgi.shodan) + " ／ 完工 " + ach(res.kanko, kgi.kanko), "");
+  L.push("○KDI評価");
+  [0, 1, 2].forEach((i) => L.push("KDI" + (i + 1) + ": " + v("#kdie-" + i), ""));
+  L.push("○KPI評価");
+  [0, 1, 2].forEach((i) => L.push("KPI" + (i + 1) + ": " + v("#kpie-" + i), ""));
+  L.push("新規KPI: " + v("#newKpi"), "");
+  L.push("⚫︎成功要因", "① " + v("#suc-0"), "② " + v("#suc-1"), "");
+  L.push("⚪︎各事案に対して伸長策", v("#growth"), "");
+  L.push("⚫︎失敗要因");
+  [0, 1].forEach((i) => {
+    L.push((i === 0 ? "①" : "②") + " " + v("#f" + i + "-what"));
+    L.push("why1▼ " + v("#f" + i + "-w1"));
+    L.push("why2▼ " + v("#f" + i + "-w2"));
+    L.push("why3▼ " + v("#f" + i + "-w3"));
+    L.push("本質課題", "→ " + v("#f" + i + "-core"), "");
+  });
+  L.push("⚪︎各事案に対しての改善策", v("#fix"), "");
+  L.push("◉次ACTION", "○改善策（次回のKDI）", v("#nextFix"), "");
+  L.push("○伸長策（次回のKDI）", v("#nextGrow"), "");
+  L.push("◉仕組み化", v("#system"));
+  return L.join("\n");
+}
+
+/* ── 保存 ───────────────────────────────── */
+async function save(fn, args, msgEl, okText) {
+  if (BUSY) return;
+  BUSY = true;
+  msgEl.className = "msg";
+  msgEl.textContent = "保存しています…";
+  try {
+    DATA = await api(fn, ...args);
+    msgEl.textContent = okText;
+    setTimeout(() => { msgEl.textContent = ""; }, 3000);
+    renderAll();
+  } catch (e) {
+    msgEl.className = "msg bad";
+    msgEl.textContent = (e && e.message) || "保存できませんでした";
+  }
+  BUSY = false;
+}
+
+$("#saveMonth").addEventListener("click", () => {
+  const ym = ymOf(satOfWeek(WEEK));
+  save("savePdcaMonth", [ym, {
+    plan: { apo: n0($("#mp-apo").value), shodan: n0($("#mp-shodan").value), kanko: n0($("#mp-kanko").value) },
+    kpi: [0, 1, 2].map((i) => $("#kpi-" + i).value),
+    kdi: [0, 1, 2].map((i) => $("#kdi-" + i).value)
+  }, TOKEN, WHO], $("#monthMsg"), Number(ym.slice(5)) + "月ぶんを保存しました");
+});
+
+$("#saveWeek").addEventListener("click", () => {
+  const res = window.__res || {};
+  save("savePdcaWeek", [WEEK, {
+    kgi: { apo: n0($("#kgi-apo").value), shodan: n0($("#kgi-shodan").value), kanko: n0($("#kgi-kanko").value), rate: n0($("#kgi-rate").value) },
+    result: { apo: n0(res.apo), shodan: n0(res.shodan), kanko: n0(res.kanko), rate: n0(res.rate) },
+    kdiEval: [0, 1, 2].map((i) => $("#kdie-" + i).value),
+    kpiEval: [0, 1, 2].map((i) => $("#kpie-" + i).value),
+    newKpi: $("#newKpi").value,
+    success: [$("#suc-0").value, $("#suc-1").value],
+    growth: $("#growth").value,
+    failure: [0, 1].map((i) => ({
+      what: $("#f" + i + "-what").value,
+      why1: $("#f" + i + "-w1").value,
+      why2: $("#f" + i + "-w2").value,
+      why3: $("#f" + i + "-w3").value,
+      core: $("#f" + i + "-core").value
+    })),
+    fix: $("#fix").value,
+    nextFix: $("#nextFix").value,
+    nextGrow: $("#nextGrow").value,
+    system: $("#system").value
+  }, TOKEN, WHO], $("#weekMsg"), weekLabel(WEEK) + " を保存しました");
+});
+
+$("#copyBtn").addEventListener("click", async () => {
+  const t = sheetText();
+  try {
+    await navigator.clipboard.writeText(t);
+    $("#copyMsg").textContent = "コピーしました";
+  } catch (e) {
+    $("#copyMsg").textContent = "コピーできませんでした";
+  }
+  setTimeout(() => { $("#copyMsg").textContent = ""; }, 3000);
+});
+
+$("#weekSel").addEventListener("change", (e) => { WEEK = e.target.value; renderAll(); });
+["#mp-apo", "#mp-shodan", "#mp-kanko"].forEach((id) =>
+  $(id).addEventListener("change", () => { if (!monthRec(WHO, ymOf(satOfWeek(WEEK)))) renderKgiAndResult(); }));
+document.addEventListener("change", (e) => {
+  if (e.target.id === "whoSel") { WHO = e.target.value; renderAll(); }
+});
+$("#histTable").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr[data-week]");
+  if (!tr) return;
+  WEEK = tr.dataset.week;
+  renderAll();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+$("#toMenu").addEventListener("click", () => { location.href = "./index.html"; });
+$("#logout").addEventListener("click", () => {
+  try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  location.href = "./index.html";
+});
+
+/* ── 起動 ───────────────────────────────── */
+(async function boot() {
+  try { TOKEN = localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { TOKEN = ""; }
+  if (!TOKEN) { location.href = "./index.html?next=pdca"; return; }
+  try {
+    const res = await api("resume", TOKEN);
+    if (!res || !res.ok) { location.href = "./index.html?next=pdca"; return; }
+    ME = res.me;
+    DATA = res.data || (await api("getData", TOKEN));
+    WHO = ME.name;
+    WEEK = lastDoneWeek(ymd(new Date()));
+    $("#whoPill").textContent = ME.name + " さん";
+    /* 管理者はほかのメンバーの振り返りも見られます */
+    if (ME.admin) {
+      const names = ((DATA.roster) || []).map((u) => u.name);
+      if (names.length) {
+        const sel = $("#whoSel");
+        sel.hidden = false;
+        sel.innerHTML = names.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");
+        sel.value = names.indexOf(ME.name) >= 0 ? ME.name : names[0];
+        WHO = sel.value;
+      }
+    }
+    renderAll();
+  } catch (e) {
+    banner("営業ログに接続できませんでした：" + ((e && e.message) || e));
+  }
+})();
+</script>
+</body>
+</html>

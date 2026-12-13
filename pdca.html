@@ -85,6 +85,13 @@ table.hist tr.on{background:var(--accent-soft)}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .up{color:var(--ok);font-weight:700} .down{color:var(--shu);font-weight:700}
 
+.cmt{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:var(--surface)}
+.cmt.mine{background:var(--accent-soft);border-color:transparent}
+.cmt .h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.cmt .by{font-weight:800;font-size:13px;color:var(--accent)}
+.cmt .at{font-size:11px;color:var(--muted)}
+.cmt .x{margin-left:auto}
+.cmt .b{font-size:14px;line-height:1.75;white-space:pre-wrap;word-break:break-word}
 .fail{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:10px}
 .fail .no{font-weight:800;color:var(--shu);font-size:13px;margin-bottom:6px}
 .why{margin-left:10px;padding-left:12px;border-left:2px solid var(--line)}
@@ -96,7 +103,7 @@ table.hist tr.on{background:var(--accent-soft)}
   <div class="in">
     <div>
       <h1>振り返り</h1>
-      <div class="sub">鬼速PDCA</div>
+      <div class="sub">鬼速PDCA ・ 画面 p2</div>
     </div>
     <span class="spacer"></span>
     <span class="pill" id="whoPill">読み込み中…</span>
@@ -120,6 +127,20 @@ table.hist tr.on{background:var(--accent-soft)}
       <span class="msg" id="copyMsg"></span>
     </div>
     <p class="hint" id="weekNote"></p>
+  </div>
+
+  <!-- ══ 森野からのコメント ══ -->
+  <div class="panel" id="cmtPanel">
+    <h2>コメント</h2>
+    <p class="hint" id="cmtNote"></p>
+    <div id="cmtList" style="margin-top:10px"></div>
+    <label class="f" style="margin-top:12px"><span class="lbl">コメントを書く</span>
+      <textarea id="cmtText" rows="3" placeholder="よかったところ、深掘りしてほしいところ、直してほしいところ"></textarea>
+    </label>
+    <div class="row">
+      <button class="btn" id="addCmt">コメントを残す</button>
+      <span class="msg" id="cmtMsg"></span>
+    </div>
   </div>
 
   <!-- ══ 月のPLAN・KPI・KDI ══ -->
@@ -231,7 +252,7 @@ table.hist tr.on{background:var(--accent-soft)}
 /* ══════════════════════════════════════════
    振り返り（鬼速PDCA）
    営業ログと同じログイン・同じデータを使います。
-   画面 p1
+   画面 p2
    ══════════════════════════════════════════ */
 const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otaoXSf4ApaLzSLK9loCrCP1rkF0e1C483fO-cnoM1bIocFinA/exec";
 const TOKEN_KEY = "craft-sales-token";
@@ -475,6 +496,38 @@ function renderEvals() {
   $("#system").value = rec ? (rec.system || "") : "";
 }
 
+function renderComments() {
+  const rec = weekRec(WHO, WEEK);
+  const list = (rec && rec.comments) || [];
+  const mineSheet = WHO === ME.name;
+  $("#cmtNote").textContent = !rec
+    ? "この週の振り返りを保存すると、コメントを書けるようになります。"
+    : mineSheet
+      ? "自分の振り返りに付いたコメントです。読んで直したら、上の内容を保存し直してください。"
+      : WHO + " さんの振り返りへのコメントです。本人の画面にそのまま出ます。";
+  $("#addCmt").disabled = !rec;
+  $("#cmtText").disabled = !rec;
+
+  if (!list.length) {
+    $("#cmtList").innerHTML = '<p class="hint">まだコメントはありません。</p>';
+    return;
+  }
+  const stamp = (at) => {
+    if (!at) return "";
+    const d = new Date(n0(at));
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  };
+  $("#cmtList").innerHTML = list.slice().reverse().map((c) =>
+    '<div class="cmt' + (c.by === ME.name ? " mine" : "") + '">' +
+      '<div class="h"><span class="by">' + esc(c.by) + "</span>" +
+      '<span class="at">' + stamp(c.at) + "</span>" +
+      (c.by === ME.name || ME.admin
+        ? '<span class="x"><button class="btn ghost small" data-cdel="' + esc(c.id) + '">消す</button></span>' : "") +
+      "</div>" +
+      '<div class="b">' + esc(c.text) + "</div>" +
+    "</div>").join("");
+}
+
 function renderHistory() {
   const mine = (DATA.pdca || {})[WHO] || {};
   const keys = Object.keys(mine).sort().reverse();
@@ -488,7 +541,7 @@ function renderHistory() {
     if (d === 0) return ' <span style="color:var(--muted)">±0</span>';
     return d > 0 ? ' <span class="up">+' + d + "</span>" : ' <span class="down">' + d + "</span>";
   };
-  let h = "<thead><tr><th class='l'>週</th><th>アポ</th><th>商談</th><th>完工</th><th>商談アポ率</th><th>KGI達成</th></tr></thead><tbody>";
+  let h = "<thead><tr><th class='l'>週</th><th>アポ</th><th>商談</th><th>完工</th><th>商談アポ率</th><th>KGI達成</th><th>コメント</th></tr></thead><tbody>";
   keys.forEach((k, i) => {
     const r = mine[k];
     const res = r.result || {};
@@ -501,7 +554,8 @@ function renderHistory() {
       "<td class='num'>" + r1(res.shodan) + arrow(n0(res.shodan), prev ? n0(prev.shodan) : null) + "</td>" +
       "<td class='num'>" + r1(res.kanko) + arrow(n0(res.kanko), prev ? n0(prev.kanko) : null) + "</td>" +
       "<td class='num'>" + r1(res.rate) + "%</td>" +
-      "<td class='num'>" + (ach == null ? "–" : ach + "%") + "</td></tr>";
+      "<td class='num'>" + (ach == null ? "–" : ach + "%") + "</td>" +
+      "<td class='num'>" + ((r.comments || []).length ? (r.comments || []).length + "件" : "–") + "</td></tr>";
   });
   $("#histTable").innerHTML = h + "</tbody>";
 }
@@ -513,6 +567,7 @@ function renderAll() {
   renderMonth();
   renderKgiAndResult();
   renderEvals();
+  renderComments();
   renderHistory();
 }
 
@@ -610,6 +665,20 @@ $("#saveWeek").addEventListener("click", () => {
     nextGrow: $("#nextGrow").value,
     system: $("#system").value
   }, TOKEN, WHO], $("#weekMsg"), weekLabel(WEEK) + " を保存しました");
+});
+
+$("#addCmt").addEventListener("click", () => {
+  const t = $("#cmtText").value.replace(/\s+$/, "");
+  if (!t) { $("#cmtMsg").className = "msg bad"; $("#cmtMsg").textContent = "コメントを入れてください"; return; }
+  save("addPdcaComment", [WEEK, t, TOKEN, WHO], $("#cmtMsg"), "コメントを残しました")
+    .then(() => { $("#cmtText").value = ""; });
+});
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cdel]");
+  if (!b) return;
+  if (!confirm("このコメントを消します。元に戻せません。よろしいですか？")) return;
+  save("deletePdcaComment", [WEEK, b.dataset.cdel, TOKEN, WHO], $("#cmtMsg"), "コメントを消しました");
 });
 
 $("#copyBtn").addEventListener("click", async () => {

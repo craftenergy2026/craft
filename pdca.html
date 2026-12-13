@@ -85,6 +85,15 @@ table.hist tr.on{background:var(--accent-soft)}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .up{color:var(--ok);font-weight:700} .down{color:var(--shu);font-weight:700}
 
+.todo{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.todo.ok{background:var(--ok-soft);border-color:transparent}
+.todo.ng{background:var(--shu-soft);border-color:transparent}
+.todo.half{background:var(--warn-soft);border-color:transparent}
+.todo .t{font-size:14px;font-weight:700;line-height:1.6;margin-bottom:6px}
+.todo .tag{font-size:11px;padding:1px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent);
+  font-weight:700;margin-right:6px;vertical-align:2px}
+.todo .pick{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.todo select{width:auto;min-width:9em}
 .cmt{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:var(--surface)}
 .cmt.mine{background:var(--accent-soft);border-color:transparent}
 .cmt .h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:4px}
@@ -103,7 +112,7 @@ table.hist tr.on{background:var(--accent-soft)}
   <div class="in">
     <div>
       <h1>振り返り</h1>
-      <div class="sub">鬼速PDCA ・ 画面 p2</div>
+      <div class="sub">鬼速PDCA ・ 画面 p3</div>
     </div>
     <span class="spacer"></span>
     <span class="pill" id="whoPill">読み込み中…</span>
@@ -184,6 +193,12 @@ table.hist tr.on{background:var(--accent-soft)}
   </div>
 
   <div class="panel">
+    <h2>◉前の週に決めたこと</h2>
+    <p class="hint" id="prevNote"></p>
+    <div id="prevBox"></div>
+  </div>
+
+  <div class="panel">
     <h2>◉CHECK ○結果</h2>
     <p class="hint" id="resultNote"></p>
     <div class="grid4" id="resultTiles"></div>
@@ -212,6 +227,7 @@ table.hist tr.on{background:var(--accent-soft)}
 
   <div class="panel">
     <h2>⚫︎成功要因</h2>
+    <p class="hint">上の「前の週に決めたこと」でできたもの、数字が動いたところから書きます。</p>
     <label class="f"><span class="lbl">①</span><textarea id="suc-0" rows="2"></textarea></label>
     <label class="f"><span class="lbl">②</span><textarea id="suc-1" rows="2"></textarea></label>
     <h3>⚪︎各事案に対して伸長策</h3>
@@ -220,6 +236,7 @@ table.hist tr.on{background:var(--accent-soft)}
 
   <div class="panel">
     <h2>⚫︎失敗要因</h2>
+    <p class="hint">できなかったこと、やったのに数字が動かなかったことを、why3 まで掘ります。</p>
     <div id="failBox"></div>
     <h3>⚪︎各事案に対しての改善策</h3>
     <textarea id="fix" rows="4" placeholder="・&#10;・&#10;・"></textarea>
@@ -252,7 +269,7 @@ table.hist tr.on{background:var(--accent-soft)}
 /* ══════════════════════════════════════════
    振り返り（鬼速PDCA）
    営業ログと同じログイン・同じデータを使います。
-   画面 p2
+   画面 p3
    ══════════════════════════════════════════ */
 const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otaoXSf4ApaLzSLK9loCrCP1rkF0e1C483fO-cnoM1bIocFinA/exec";
 const TOKEN_KEY = "craft-sales-token";
@@ -496,6 +513,59 @@ function renderEvals() {
   $("#system").value = rec ? (rec.system || "") : "";
 }
 
+/* 箇条書きを1行ずつに分けます（「・」や「-」は外します） */
+function bullets(text) {
+  return String(text || "").split("\n")
+    .map((x) => x.trim().replace(/^[・\-–—*○●◯]\s*/, "").trim())
+    .filter((x) => x.length > 0);
+}
+
+/* 前の週に決めたこと（次回のKDI）を並べ、実行できたかを選びます */
+function renderPrev() {
+  const prevWeek = plusDays(WEEK, -7);
+  const prev = weekRec(WHO, prevWeek);
+  const rec = weekRec(WHO, WEEK);
+  const saved = (rec && rec.prevCheck) || [];
+
+  let rows = [];
+  if (prev) {
+    bullets(prev.nextFix).forEach((t) => rows.push({ text: t, kind: "fix" }));
+    bullets(prev.nextGrow).forEach((t) => rows.push({ text: t, kind: "grow" }));
+  }
+  /* 前の週の内容が後から変わっても、すでに書いた可否とメモは残します */
+  if (!rows.length && saved.length) rows = saved.map((x) => ({ text: x.text, kind: x.kind }));
+
+  if (!rows.length) {
+    $("#prevNote").textContent = prev
+      ? weekLabel(prevWeek) + " の「次ACTION」が空でした。今週ぶんを書いておくと、来週ここに並びます。"
+      : weekLabel(prevWeek) + " の振り返りがまだありません。今週ぶんを書いておくと、来週ここに並びます。";
+    $("#prevBox").innerHTML = "";
+    return;
+  }
+  $("#prevNote").textContent =
+    weekLabel(prevWeek) + " の「次ACTION」で決めたことです。やりきれたかを先に決めてから、下の成功要因・失敗要因を書いてください。";
+
+  const pick = (v, cur) => '<option value="' + v[0] + '"' + (cur === v[0] ? " selected" : "") + ">" + v[1] + "</option>";
+  const OPTS = [["", "選んでください"], ["ok", "できた"], ["half", "一部できた"], ["ng", "できなかった"]];
+  $("#prevBox").innerHTML = rows.map((r, i) => {
+    const old = saved.find((x) => x.text === r.text) || {};
+    const done = old.done || "";
+    return '<div class="todo ' + done + '" data-i="' + i + '">' +
+      '<div class="t"><span class="tag">' + (r.kind === "grow" ? "伸長策" : "改善策") + "</span>" + esc(r.text) + "</div>" +
+      '<div class="pick"><select id="pv-' + i + '-done">' + OPTS.map((v) => pick(v, done)).join("") + "</select>" +
+      '<span class="hint" style="margin:0">やりきれたか</span></div>' +
+      '<textarea id="pv-' + i + '-note" rows="2" placeholder="どこまでできたか、できなかったのはなぜか"></textarea>' +
+      '<input type="hidden" id="pv-' + i + '-text" value="' + esc(r.text) + '">' +
+      '<input type="hidden" id="pv-' + i + '-kind" value="' + esc(r.kind) + '">' +
+    "</div>";
+  }).join("");
+  rows.forEach((r, i) => {
+    const old = saved.find((x) => x.text === r.text) || {};
+    $("#pv-" + i + "-note").value = old.note || "";
+  });
+  window.__prevCount = rows.length;
+}
+
 function renderComments() {
   const rec = weekRec(WHO, WEEK);
   const list = (rec && rec.comments) || [];
@@ -566,6 +636,7 @@ function renderAll() {
   fillWeekSelect();
   renderMonth();
   renderKgiAndResult();
+  renderPrev();
   renderEvals();
   renderComments();
   renderHistory();
@@ -590,6 +661,18 @@ function sheetText() {
   [0, 1, 2].forEach((i) => L.push(i + 1 + ". " + (m.kpi[i] || "")));
   L.push("", "○KDI(実行)");
   [0, 1, 2].forEach((i) => L.push(i + 1 + ". " + (m.kdi[i] || "")));
+  const DONE = { ok: "できた", half: "一部できた", ng: "できなかった", "": "未記入" };
+  const pcount = window.__prevCount || 0;
+  if (pcount) {
+    L.push("", "◉前の週に決めたこと");
+    for (let i = 0; i < pcount; i++) {
+      if (!$("#pv-" + i + "-text")) continue;
+      L.push("・[" + ($("#pv-" + i + "-kind").value === "grow" ? "伸長策" : "改善策") + "] " +
+        $("#pv-" + i + "-text").value + " → " + DONE[$("#pv-" + i + "-done").value]);
+      const nt = $("#pv-" + i + "-note").value;
+      if (nt) L.push("  " + nt);
+    }
+  }
   L.push("", "◉CHECK", "○結果");
   L.push("アポ数: " + r1(res.apo), "商談数: " + r1(res.shodan), "完工数: " + r1(res.kanko), "商談アポ率: " + r1(res.rate) + "%", "");
   L.push("○KGI達成率:");
@@ -645,7 +728,18 @@ $("#saveMonth").addEventListener("click", () => {
 
 $("#saveWeek").addEventListener("click", () => {
   const res = window.__res || {};
+  const prevCheck = [];
+  for (let i = 0; i < (window.__prevCount || 0); i++) {
+    if (!$("#pv-" + i + "-text")) continue;
+    prevCheck.push({
+      text: $("#pv-" + i + "-text").value,
+      kind: $("#pv-" + i + "-kind").value,
+      done: $("#pv-" + i + "-done").value,
+      note: $("#pv-" + i + "-note").value
+    });
+  }
   save("savePdcaWeek", [WEEK, {
+    prevCheck,
     kgi: { apo: n0($("#kgi-apo").value), shodan: n0($("#kgi-shodan").value), kanko: n0($("#kgi-kanko").value), rate: n0($("#kgi-rate").value) },
     result: { apo: n0(res.apo), shodan: n0(res.shodan), kanko: n0(res.kanko), rate: n0(res.rate) },
     kdiEval: [0, 1, 2].map((i) => $("#kdie-" + i).value),
@@ -697,6 +791,10 @@ $("#weekSel").addEventListener("change", (e) => { WEEK = e.target.value; renderA
   $(id).addEventListener("change", () => { if (!monthRec(WHO, ymOf(satOfWeek(WEEK)))) renderKgiAndResult(); }));
 document.addEventListener("change", (e) => {
   if (e.target.id === "whoSel") { WHO = e.target.value; renderAll(); }
+  if (/^pv-\d+-done$/.test(e.target.id || "")) {
+    const box = e.target.closest(".todo");
+    if (box) box.className = "todo " + e.target.value;
+  }
 });
 $("#histTable").addEventListener("click", (e) => {
   const tr = e.target.closest("tr[data-week]");

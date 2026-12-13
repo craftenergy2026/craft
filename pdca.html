@@ -85,6 +85,10 @@ table.hist tr.on{background:var(--accent-soft)}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .up{color:var(--ok);font-weight:700} .down{color:var(--shu);font-weight:700}
 
+.pair{display:grid;gap:10px;grid-template-columns:1fr 1.4fr;align-items:start;
+  padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
+.pair label.f{margin:0}
+@media(max-width:700px){ .pair{grid-template-columns:1fr} }
 .todo{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
 .todo.ok{background:var(--ok-soft);border-color:transparent}
 .todo.ng{background:var(--shu-soft);border-color:transparent}
@@ -112,7 +116,7 @@ table.hist tr.on{background:var(--accent-soft)}
   <div class="in">
     <div>
       <h1>振り返り</h1>
-      <div class="sub">鬼速PDCA ・ 画面 p3</div>
+      <div class="sub">鬼速PDCA ・ 画面 p4</div>
     </div>
     <span class="spacer"></span>
     <span class="pill" id="whoPill">読み込み中…</span>
@@ -165,14 +169,13 @@ table.hist tr.on{background:var(--accent-soft)}
     </div>
 
     <h3>○KPI（課題設定）<span class="hint" style="margin:0">今月ずっと追いかける課題</span></h3>
-    <label class="f"><span class="lbl">1.</span><input id="kpi-0" type="text"></label>
-    <label class="f"><span class="lbl">2.</span><input id="kpi-1" type="text"></label>
-    <label class="f"><span class="lbl">3.</span><input id="kpi-2" type="text"></label>
-
-    <h3>○KDI（実行）<span class="hint" style="margin:0">KPIを動かすために、やりきる行動</span></h3>
-    <label class="f"><span class="lbl">1.</span><input id="kdi-0" type="text"></label>
-    <label class="f"><span class="lbl">2.</span><input id="kdi-1" type="text"></label>
-    <label class="f"><span class="lbl">3.</span><input id="kdi-2" type="text"></label>
+    <p class="hint">同じ番号のKPIとKDIが組になります（KPI①を動かすのがKDI①）。</p>
+    <div class="pair"><div><label class="f"><span class="lbl">KPI ①</span><textarea id="kpi-0" rows="2"></textarea></label></div>
+      <div><label class="f"><span class="lbl">KDI ①</span><textarea id="kdi-0" rows="4"></textarea></label></div></div>
+    <div class="pair"><div><label class="f"><span class="lbl">KPI ②</span><textarea id="kpi-1" rows="2"></textarea></label></div>
+      <div><label class="f"><span class="lbl">KDI ②</span><textarea id="kdi-1" rows="4"></textarea></label></div></div>
+    <div class="pair"><div><label class="f"><span class="lbl">KPI ③</span><textarea id="kpi-2" rows="2"></textarea></label></div>
+      <div><label class="f"><span class="lbl">KDI ③</span><textarea id="kdi-2" rows="4"></textarea></label></div></div>
 
     <div class="row">
       <button class="btn" id="saveMonth">今月のPLAN・KPI・KDIを保存</button>
@@ -269,7 +272,7 @@ table.hist tr.on{background:var(--accent-soft)}
 /* ══════════════════════════════════════════
    振り返り（鬼速PDCA）
    営業ログと同じログイン・同じデータを使います。
-   画面 p3
+   画面 p4
    ══════════════════════════════════════════ */
 const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otaoXSf4ApaLzSLK9loCrCP1rkF0e1C483fO-cnoM1bIocFinA/exec";
 const TOKEN_KEY = "craft-sales-token";
@@ -286,6 +289,76 @@ let ME = null, DATA = null, TOKEN = "";
 let WHO = "";          /* いま見ている人 */
 let WEEK = "";         /* 振り返る週の月曜 "YYYY-MM-DD" */
 let BUSY = false;
+
+/* ── はじめに入れておくKPI・KDI ──────────────────
+   その月ぶんがまだ保存されていないときだけ、ここの内容を欄に入れます。
+   一度「保存」を押せばサーバー側に残り、以降はそちらが使われます。 */
+const PDCA_SEED = {
+  "2026-12": {
+    "石": {
+      "kpi": [
+        "商談アポ率 7.7％→15％（商談数3・商談完工1）",
+        "対応アプ率 2.5％→4％（出勤アポ数3）",
+        ""
+      ],
+      "kdi": [
+        "（1）ニーズトークを最後に話す\n（2）商談で聞きたいことをヒアリングする",
+        "（1）ニーズトークの練度（身振り手振り・斉藤FBの取入れ）\n（2）切り返しの引きトーク",
+        ""
+      ]
+    },
+    "塚原": {
+      "kpi": [
+        "対応アプ率 11.5％→14％以上",
+        "商談アポ率 11.1％→25％以上",
+        "アプアポ率 12.5％→25％"
+      ],
+      "kdi": [
+        "対応アプ率改善\n（1）フロント、対象確認の練度上げ\n└自分の音声聞く\n└沼口・斉藤の音声聞く\n└脱線した部分の見極め\n└改善案を週1で出す\n└土日で実践",
+        "（現状）\n・片アポキックが多い\n・当翌日が多い\n（施策）\n・ABアポ打診\n・手紙渡すときに資料の内容説明する",
+        "アプアポ率改善\n（1）ヒアリング\n└目的：アポにつなげる\n└ゴール：相手の不安を払しょくするために、相手のネックを理解する。\n└何で導入しなかったかを聞く。過去の話をちゃんと理解できるまで深堀する。「なんで以前お話聞いたんですか」「何で断ったんですか」「詳しい金額」「高い認識があるか」\n└話を聞いた経緯←本質なニーズ、興味ポイントがわかる\n└ネック←切り返す内容がわかる\n└「詳しい金額」「高い認識があるか」←その人の高い基準がわかる、詳しい金額を知っているか知らないかを把握する→アプローチを変える\n（2）ニーズ訴求\n└簡潔に相手にわかりやすく話す。\n\n仮にしないと、ネックが解消されないまま日程調整してしまう→日程が決まらない"
+      ]
+    },
+    "沼口": {
+      "kpi": [
+        "対応数 1日14.2⇒22.5",
+        "商談アポ率 22.2％→26.7％",
+        ""
+      ],
+      "kdi": [
+        "（1）1日、ゼッチ5件・蓄電池18件叩く\n（2）1時間当たり2.5対応",
+        "（1）再訪\n（2）手紙（テンプレ書いておく）",
+        ""
+      ]
+    },
+    "藤代": {
+      "kpi": [
+        "アプアポ率：（現状）25％ →（目標）40％",
+        "対応アプ率：（現状）10％ →（目標）15％",
+        ""
+      ],
+      "kdi": [
+        "└日調：今日明日打診→予定を深堀\n└右象限の人に対して話過ぎない\n　└右寄り・左寄りの見分け方：「右」→ロジックが通っている　「左」→印象がいい人\n　└左寄りへのアプローチ：丁寧なニーズトーク、会話感\n　└右寄りのアプローチ：求めていることに対してQAずれない回答・求められていること以外は話さない・結論ファースト\n　　└求められていることの選定方法：聞いたことありましたか？聞いた時どういうイメージ？など深堀り",
+        "└インターホン・フロントのスクリプトはそのまま。印象を上げる。\n　└インターホン：はきはき、元気よく\n　└フロント：お辞儀、笑顔",
+        ""
+      ]
+    },
+    "樋熊": {
+      "kpi": [
+        "対応アプ率 15％",
+        "アプアポ率 40％",
+        "商談を増やす（1以上）"
+      ],
+      "kdi": [
+        "日程調整のロープレ",
+        "ニーズトーク\n1つの話題の深堀りをする（目的：お客さんごとにネック・ニーズを聞き出す）",
+        "留守にならないように、森野の電話番号を伝える"
+      ]
+    }
+  }
+};
+
+const seedOf = (who, ym) => ((PDCA_SEED[ym] || {})[who]) || null;
 
 /* ── 週の計算（月曜はじまり・日曜締め）───────────── */
 function mondayOf(iso) {
@@ -406,20 +479,25 @@ function fillWeekSelect() {
 function renderMonth() {
   const ym = ymOf(satOfWeek(WEEK));
   const rec = monthRec(WHO, ym);
-  const fallback = logTarget(WHO, ym);
-  const plan = rec ? rec.plan : fallback;
+  const seed = rec ? null : seedOf(WHO, ym);
+  const plan = rec ? rec.plan : logTarget(WHO, ym);
   $("#mp-apo").value = n0(plan.apo);
   $("#mp-shodan").value = n0(plan.shodan);
   $("#mp-kanko").value = n0(plan.kanko);
   for (let i = 0; i < 3; i++) {
-    $("#kpi-" + i).value = rec ? (rec.kpi[i] || "") : "";
-    $("#kdi-" + i).value = rec ? (rec.kdi[i] || "") : "";
+    const src = rec || seed;
+    $("#kpi-" + i).value = src ? (src.kpi[i] || "") : "";
+    $("#kdi-" + i).value = src ? (src.kdi[i] || "") : "";
   }
+  const mLabel = Number(ym.slice(5)) + "月";
   $("#monthNote").innerHTML = rec
-    ? Number(ym.slice(5)) + "月ぶんは記入済みです。直すと、同じ月のどの週からも直したものが見えます。"
-    + '<span class="pill" style="margin-left:8px">' + esc(rec.updatedBy || "") + " が記入</span>"
-    : Number(ym.slice(5)) + "月ぶんはまだ記入されていません。PLANには営業ログの月間目標を入れてあります。"
-    + "一度決めたら、その月の週の振り返りはすべてこのKPI・KDIに対して行います。";
+    ? mLabel + "ぶんは保存済みです。直すと、同じ月のどの週からも直したものが見えます。"
+      + '<span class="pill" style="margin-left:8px">' + esc(rec.updatedBy || "") + " が記入</span>"
+    : seed
+      ? mLabel + "ぶんのKPI・KDIをあらかじめ入れてあります。"
+        + '<b>内容を確かめて「保存」を一度押してください。</b>押すまではサーバーに残りません。'
+      : mLabel + "ぶんはまだ記入されていません。PLANには営業ログの月間目標を入れてあります。"
+        + "一度決めたら、その月の週の振り返りはすべてこのKPI・KDIに対して行います。";
 }
 
 function renderKgiAndResult() {
@@ -466,11 +544,16 @@ function renderKgiAndResult() {
 
 function renderEvals() {
   const ym = ymOf(satOfWeek(WEEK));
-  const m = monthRec(WHO, ym);
+  const m = monthRec(WHO, ym) || seedOf(WHO, ym);
   const rec = weekRec(WHO, WEEK);
+  const marks3 = ["①", "②", "③"];
   const label = (arr, i, head) => {
-    const t = m && m[arr] && m[arr][i] ? m[arr][i] : "";
-    return head + (i + 1) + (t ? "：" + esc(t) : "（未設定）");
+    const full = m && m[arr] && m[arr][i] ? m[arr][i] : "";
+    if (!full) return head + marks3[i] + "（未設定）";
+    const lines = full.split("\n").filter((x) => x.trim());
+    const first = lines[0] || "";
+    const more = lines.length > 1 ? '<span class="hint" style="margin:0">ほか' + (lines.length - 1) + "行</span>" : "";
+    return head + marks3[i] + "：" + esc(first.length > 48 ? first.slice(0, 48) + "…" : first) + " " + more;
   };
   $("#kdiEvalBox").innerHTML = [0, 1, 2].map((i) =>
     '<label class="f"><span class="lbl">' + label("kdi", i, "KDI") + "</span>" +
@@ -645,7 +728,7 @@ function renderAll() {
 /* ── コピー用のテキスト ───────────────────────── */
 function sheetText() {
   const ym = ymOf(satOfWeek(WEEK));
-  const m = monthRec(WHO, ym) || { kpi: ["", "", ""], kdi: ["", "", ""] };
+  const m = monthRec(WHO, ym) || seedOf(WHO, ym) || { kpi: ["", "", ""], kdi: ["", "", ""] };
   const res = window.__res || {}, kgi = window.__kgi || {};
   const v = (id) => ($(id) ? $(id).value : "");
   const ach = (a, b) => (n0(b) > 0 ? Math.round((n0(a) / n0(b)) * 1000) / 10 + "%" : "–");

@@ -119,7 +119,7 @@ table.hist tr.on{background:var(--accent-soft)}
   <div class="in">
     <div>
       <h1>振り返り</h1>
-      <div class="sub">鬼速PDCA ・ 画面 p7</div>
+      <div class="sub">鬼速PDCA ・ 画面 p8</div>
     </div>
     <span class="spacer"></span>
     <span class="pill" id="whoPill">読み込み中…</span>
@@ -185,21 +185,27 @@ table.hist tr.on{background:var(--accent-soft)}
   <!-- ══ ◉DO ══ -->
   <div class="panel">
     <h2>◉DO</h2>
+
+    <h3>○KPI（課題設定）<span class="hint" style="margin:0">今月ずっと追いかける課題</span></h3>
     <p class="hint">
-      月初に決めたものが入っています。月の途中で変えたくなったら、ここを直して保存してください。
+      月初に決めたものが入っています。月の途中で変えたくなったら、ここを直して下の「保存」を押してください。
       同じ月のどの週を開いても、直したものが出ます。
     </p>
-    <h3>○KPI（課題設定）・○KDI（実行）<span class="hint" style="margin:0">同じ番号が組（KPI①を動かすのがKDI①）</span></h3>
-    <div class="pair"><div><label class="f"><span class="lbl">KPI ①</span><textarea id="kpi-0" rows="2"></textarea></label></div>
-      <div><label class="f"><span class="lbl">KDI ①</span><textarea id="kdi-0" rows="4"></textarea></label></div></div>
-    <div class="pair"><div><label class="f"><span class="lbl">KPI ②</span><textarea id="kpi-1" rows="2"></textarea></label></div>
-      <div><label class="f"><span class="lbl">KDI ②</span><textarea id="kdi-1" rows="4"></textarea></label></div></div>
-    <div class="pair"><div><label class="f"><span class="lbl">KPI ③</span><textarea id="kpi-2" rows="2"></textarea></label></div>
-      <div><label class="f"><span class="lbl">KDI ③</span><textarea id="kdi-2" rows="4"></textarea></label></div></div>
+    <label class="f"><span class="lbl">KPI ①</span><textarea id="kpi-0" rows="2"></textarea></label>
+    <label class="f"><span class="lbl">KPI ②</span><textarea id="kpi-1" rows="2"></textarea></label>
+    <label class="f"><span class="lbl">KPI ③</span><textarea id="kpi-2" rows="2"></textarea></label>
     <div class="row">
-      <button class="btn" id="saveMonth">今月のPLAN（月間）・KPI・KDIを保存</button>
+      <button class="btn ghost" id="saveMonth">今月のPLAN（月間）・KPIを保存</button>
       <span class="msg" id="monthMsg"></span>
     </div>
+
+    <div class="sep"></div>
+
+    <h3>○KDI（実行）<span class="hint" style="margin:0">この週にやりきる行動</span></h3>
+    <p class="hint" id="kdiNote"></p>
+    <label class="f"><span class="lbl">KDI ①</span><textarea id="kdi-0" rows="4"></textarea></label>
+    <label class="f"><span class="lbl">KDI ②</span><textarea id="kdi-1" rows="4"></textarea></label>
+    <label class="f"><span class="lbl">KDI ③</span><textarea id="kdi-2" rows="4"></textarea></label>
   </div>
 
   <div class="panel">
@@ -272,10 +278,12 @@ table.hist tr.on{background:var(--accent-soft)}
 /* ══════════════════════════════════════════
    振り返り（鬼速PDCA）
    営業ログと同じログイン・同じデータを使います。
-   画面 p7
+   画面 p8
    ══════════════════════════════════════════ */
 const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otaoXSf4ApaLzSLK9loCrCP1rkF0e1C483fO-cnoM1bIocFinA/exec";
 const TOKEN_KEY = "craft-sales-token";
+/* 全員ぶんを見てコメントできる人。ほかのメンバーは自分のぶんだけです */
+const PDCA_ADMINS = ["森野"];
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -478,6 +486,39 @@ function fillWeekSelect() {
   sel.value = WEEK;
 }
 
+/* 箇条書きを1行ずつに分けます（行頭の記号は外します） */
+function bullets(text) {
+  return String(text || "").split("\n")
+    .map((x) => x.trim().replace(/^[・\-–—*○●◯]\s*/, "").trim())
+    .filter((x) => x.length > 0);
+}
+
+/* この週のKDI。
+   ① この週に保存したものがあれば、それ
+   ② なければ、前の週の「次ACTION（改善策・伸長策）」
+   ③ それも無ければ、今月のKDI */
+function weekKdi() {
+  const ym = ymOf(satOfWeek(WEEK));
+  const rec = weekRec(WHO, WEEK);
+  if (rec && Array.isArray(rec.kdi) && rec.kdi.some((x) => (x || "").trim())) {
+    return { kdi: rec.kdi, from: "saved" };
+  }
+  const prev = weekRec(WHO, plusDays(WEEK, -7));
+  if (prev) {
+    const fix = bullets(prev.nextFix);
+    const grow = bullets(prev.nextGrow);
+    if (fix.length || grow.length) {
+      return {
+        kdi: [fix.join("\n"), grow.join("\n"), ""],
+        from: "prev",
+        prevWeek: plusDays(WEEK, -7)
+      };
+    }
+  }
+  const m = monthRec(WHO, ym) || seedOf(WHO, ym);
+  return { kdi: m ? m.kdi.slice() : ["", "", ""], from: "month" };
+}
+
 function renderMonth() {
   const ym = ymOf(satOfWeek(WEEK));
   const rec = monthRec(WHO, ym);
@@ -489,8 +530,18 @@ function renderMonth() {
   for (let i = 0; i < 3; i++) {
     const src = rec || seed;
     $("#kpi-" + i).value = src ? (src.kpi[i] || "") : "";
-    $("#kdi-" + i).value = src ? (src.kdi[i] || "") : "";
   }
+  /* KDIは週ごと。前の週に決めた「次回のKDI」が、そのまま入ります */
+  const wk = weekKdi();
+  for (let i = 0; i < 3; i++) $("#kdi-" + i).value = wk.kdi[i] || "";
+  $("#kdiNote").innerHTML =
+    wk.from === "prev"
+      ? '<b>' + weekLabel(wk.prevWeek) + " の「次ACTION」で決めたものを入れてあります。</b>"
+        + "改善策をKDI①、伸長策をKDI②に入れています。並べ替えても、書き足してもかまいません。"
+        + "この週の「保存」を押すと、この内容で残ります。"
+      : wk.from === "saved"
+        ? "この週のKDIです。直したら、いちばん下の「この週の振り返りを保存」を押してください。"
+        : "今月のKDIを入れてあります。前の週で「次ACTION」を書くと、翌週はそれが入ります。";
   const mLabel = Number(ym.slice(5)) + "月";
   $("#monthNote").innerHTML = rec
     ? mLabel + "ぶんは保存済みです。直すと、同じ月のどの週からも直したものが見えます。"
@@ -594,7 +645,9 @@ function renderFailure() {
 
 function renderEvals() {
   const ym = ymOf(satOfWeek(WEEK));
-  const m = monthRec(WHO, ym) || seedOf(WHO, ym);
+  const mk = monthRec(WHO, ym) || seedOf(WHO, ym) || { kpi: ["", "", ""] };
+  /* KDIは、いま画面に出ているこの週のぶんを見せます */
+  const m = { kpi: mk.kpi, kdi: [0, 1, 2].map((i) => ($("#kdi-" + i) ? $("#kdi-" + i).value : "")) };
   const rec = weekRec(WHO, WEEK);
   const marks3 = ["①", "②", "③"];
   /* 決めた中身は、（1）や └ の行も省かず、そのまま全部出します */
@@ -602,9 +655,9 @@ function renderEvals() {
     const full = m && m[arr] && m[arr][i] ? m[arr][i] : "";
     const rows = Math.min(8, Math.max(2, full.split("\n").length));
     return '<div class="evalrow">' +
-      '<div class="src' + (full ? "" : " empty") + '">' +
+      '<div class="src' + (full ? "" : " empty") + '" id="src-' + id + i + '">' +
         '<div class="srch">' + head + marks3[i] + "</div>" +
-        (full ? '<div class="srcb">' + esc(full) + "</div>" : '<div class="srcb">（未設定）</div>') +
+        '<div class="srcb">' + (full ? esc(full) : "（未設定）") + "</div>" +
       "</div>" +
       '<label class="f" style="margin:0"><span class="lbl">' + head + marks3[i] + " の評価</span>" +
       '<textarea id="' + id + i + '" rows="' + rows + '"></textarea></label>' +
@@ -635,6 +688,17 @@ function renderEvals() {
   $("#system").value = rec ? (rec.system || "") : "";
 }
 
+/* KDI評価の左に出している「決めた中身」を、いまの入力に合わせます */
+function refreshKdiSource() {
+  for (let i = 0; i < 3; i++) {
+    const box = $("#src-kdie-" + i);
+    if (!box) continue;
+    const full = $("#kdi-" + i) ? $("#kdi-" + i).value : "";
+    box.className = "src" + (full.trim() ? "" : " empty");
+    box.querySelector(".srcb").textContent = full.trim() ? full : "（未設定）";
+  }
+}
+
 function renderComments() {
   const rec = weekRec(WHO, WEEK);
   const list = (rec && rec.comments) || [];
@@ -660,7 +724,7 @@ function renderComments() {
     '<div class="cmt' + (c.by === ME.name ? " mine" : "") + '">' +
       '<div class="h"><span class="by">' + esc(c.by) + "</span>" +
       '<span class="at">' + stamp(c.at) + "</span>" +
-      (c.by === ME.name || ME.admin
+      (c.by === ME.name || PDCA_ADMINS.indexOf(ME.name) >= 0
         ? '<span class="x"><button class="btn ghost small" data-cdel="' + esc(c.id) + '">消す</button></span>' : "") +
       "</div>" +
       '<div class="b">' + esc(c.text) + "</div>" +
@@ -713,7 +777,8 @@ function renderAll() {
 /* ── コピー用のテキスト ───────────────────────── */
 function sheetText() {
   const ym = ymOf(satOfWeek(WEEK));
-  const m = monthRec(WHO, ym) || seedOf(WHO, ym) || { kpi: ["", "", ""], kdi: ["", "", ""] };
+  const mk = monthRec(WHO, ym) || seedOf(WHO, ym) || { kpi: ["", "", ""] };
+  const m = { kpi: mk.kpi, kdi: [0, 1, 2].map((i) => ($("#kdi-" + i) ? $("#kdi-" + i).value : "")) };
   const res = window.__res || {}, kgi = window.__kgi || {};
   const v = (id) => ($(id) ? $(id).value : "");
   const ach = (a, b) => (n0(b) > 0 ? Math.round((n0(a) / n0(b)) * 1000) / 10 + "%" : "–");
@@ -777,16 +842,19 @@ async function save(fn, args, msgEl, okText) {
 
 $("#saveMonth").addEventListener("click", () => {
   const ym = ymOf(satOfWeek(WEEK));
+  const m = monthRec(WHO, ym) || seedOf(WHO, ym) || { kdi: ["", "", ""] };
   save("savePdcaMonth", [ym, {
     plan: { apo: n0($("#mp-apo").value), shodan: n0($("#mp-shodan").value), kanko: n0($("#mp-kanko").value) },
     kpi: [0, 1, 2].map((i) => $("#kpi-" + i).value),
-    kdi: [0, 1, 2].map((i) => $("#kdi-" + i).value)
+    /* 月のKDIは、週で上書きされる前の「月初に決めたもの」として残します */
+    kdi: m.kdi
   }, TOKEN, WHO], $("#monthMsg"), Number(ym.slice(5)) + "月ぶんを保存しました");
 });
 
 $("#saveWeek").addEventListener("click", () => {
   const res = window.__res || {};
   save("savePdcaWeek", [WEEK, {
+    kdi: [0, 1, 2].map((i) => $("#kdi-" + i).value),
     kgi: { apo: n0($("#kgi-apo").value), shodan: n0($("#kgi-shodan").value), kanko: n0($("#kgi-kanko").value), rate: n0($("#kgi-rate").value) },
     result: { apo: n0(res.apo), shodan: n0(res.shodan), kanko: n0(res.kanko), rate: n0(res.rate) },
     kdiEval: [0, 1, 2].map((i) => $("#kdie-" + i).value),
@@ -860,6 +928,8 @@ $("#weekSel").addEventListener("change", (e) => { WEEK = e.target.value; renderA
   $(id).addEventListener("change", () => { if (!monthRec(WHO, ymOf(satOfWeek(WEEK)))) renderKgiAndResult(); }));
 document.addEventListener("change", (e) => {
   if (e.target.id === "whoSel") { WHO = e.target.value; renderAll(); }
+  /* KDIを直したら、評価の左に出ている中身だけを合わせます（書きかけは消しません） */
+  if (/^kdi-[012]$/.test(e.target.id || "")) refreshKdiSource();
 });
 $("#histTable").addEventListener("click", (e) => {
   const tr = e.target.closest("tr[data-week]");
@@ -886,8 +956,8 @@ $("#logout").addEventListener("click", () => {
     WHO = ME.name;
     WEEK = lastDoneWeek(ymd(new Date()));
     $("#whoPill").textContent = ME.name + " さん";
-    /* 管理者はほかのメンバーの振り返りも見られます */
-    if (ME.admin) {
+    /* ほかのメンバーの振り返りを見られるのは、ここに書いた人だけです */
+    if (PDCA_ADMINS.indexOf(ME.name) >= 0) {
       const names = ((DATA.roster) || []).map((u) => u.name);
       if (names.length) {
         const sel = $("#whoSel");

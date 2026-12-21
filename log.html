@@ -1354,7 +1354,7 @@ function RoleTag({ role }) {
       : role === "クローザー"
       ? "bg-indigo-50 text-indigo-700 ring-indigo-100"
       : "bg-slate-100 text-slate-600 ring-slate-200";
-  return <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${style}`}>{role}</span>;
+  return <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${style}`}>{role}</span>;
 }
 
 function IconBox({ icon: Icon, size = 20 }) {
@@ -3463,7 +3463,7 @@ function TeamSummary({ stats, targets, rosterMeta, month, onPickMember }) {
   return (
     <section className="mb-12">
       <SectionTitle note="所属は「設定 → メンバー管理」で変えられます">チーム別の実績（{month}月）</SectionTitle>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
         {rows.map((r) => (
           <Card key={r.name} className="p-5 sm:p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -3665,7 +3665,7 @@ function Dashboard({ excl, setExcl, showBanner, onOpenModal, onGoMishodan, stats
 
           <section className="mb-12">
             <SectionTitle note="目標＝メンバー別月間目標の合算">全体進捗（{month}月）</SectionTitle>
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
               {[
                 { title: "月間売上目標", icon: TrendingUp, cur: yen(md.sales), tgt: yen(goal.sales), rate: ratio(md.sales, goal.sales), note: stats.cancelSales > 0 ? `キャンセル −${yen(stats.cancelSales)} 反映済み` : "" },
                 { title: "月間アポ獲得目標", icon: PhoneCall, cur: String(md.apo), tgt: String(teamTarget.apo), rate: ratio(md.apo, teamTarget.apo) },
@@ -3709,7 +3709,7 @@ function Dashboard({ excl, setExcl, showBanner, onOpenModal, onGoMishodan, stats
             <SectionTitle note={excl ? "未商談を除いた実質の数字" : "未商談を含んだ数字"}>
               歩留まり（{excl ? "未商談除く" : "未商談含む"}）
             </SectionTitle>
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
               {[
                 { title: "商談アポ率", icon: Target, value: apoRate, goal: goal.shodanApoRate, formula: `${shodanBase} 商談 ÷ ${md.apo} アポ`, other: ratio(excl ? md.shodan : yuko, md.apo) },
                 { title: "商談完工率", icon: CheckCircle2, value: kankoRate, goal: goal.shodanKankoRate, formula: `${md.kanko} 完工 ÷ ${shodanBase} 商談`, other: ratio(md.kanko, excl ? md.shodan : yuko) },
@@ -6538,6 +6538,7 @@ function MemberAdmin({ locked, rosterMeta, users, roster, removedUsers, currentU
       )}
 
       {/* ── 一覧 ── */}
+      <p className="mb-1.5 text-[11px] text-slate-400 sm:hidden">← 表は横にスクロールできます →</p>
       <div className="w-full overflow-x-auto">
         <table className="w-full min-w-[720px] text-sm">
           <thead>
@@ -6550,14 +6551,16 @@ function MemberAdmin({ locked, rosterMeta, users, roster, removedUsers, currentU
           <tbody>
             {rows.map((r) => (
               <tr key={r.name} className="border-b border-slate-50 last:border-0">
-                <td className="px-3 py-2.5">
-                  <span className="font-semibold text-slate-800">{r.name}</span>
+                <td className="px-3 py-2.5 align-top">
+                  <div className="whitespace-nowrap font-semibold text-slate-800">{r.name}</div>
                   {emailOf(r.name) && (
-                    <span className="ml-2 text-[10px] text-slate-400">{emailOf(r.name)}</span>
+                    <div className="mt-0.5 max-w-[11rem] truncate text-[10px] text-slate-400" title={emailOf(r.name)}>
+                      {emailOf(r.name)}
+                    </div>
                   )}
                 </td>
-                <td className="px-3 py-2.5"><RoleTag role={r.role} /></td>
-                <td className="px-3 py-2.5 text-slate-600">{r.branch}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 align-top"><RoleTag role={r.role} /></td>
+                <td className="whitespace-nowrap px-3 py-2.5 align-top text-slate-600">{r.branch}</td>
                 <td className="px-3 py-2.5">
                   <select
                     value={r.team}
@@ -6864,7 +6867,7 @@ function SettingsPage({
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
         {/* 全社の目標値 */}
         <Card className="p-5 sm:p-6 lg:col-span-2">
           <SectionTitle note="マイ成績の判定に使われます">支部の目標（歩留まり）</SectionTitle>
@@ -8814,7 +8817,7 @@ function TeamStats({ stats, logs, deals, rosterMeta, month, setMonth, me, goal }
       {/* ── その人の歩留まり ── */}
       <section className="mb-10">
         <SectionTitle note={`${target} さんの${month}月。チームと並べています`}>歩留まりとフェーズ</SectionTitle>
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
           <Card className="p-5 sm:p-6">
             <h4 className="mb-3 text-sm font-bold text-slate-800">歩留まり（支部目標との比較）</h4>
             <div className="space-y-3">
@@ -9973,7 +9976,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v135</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v136</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

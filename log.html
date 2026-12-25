@@ -604,7 +604,11 @@ const ACCOUNTS = [...ADMINS, ...MEMBERS.map((m) => ({ name: m.name, role: m.role
 const findAccount = (name) => ACCOUNTS.find((a) => a.name === name);
 
 /* 未商談の理由 */
-const REASONS = ["既設7キロ以上", "屋根貸し3年未満禁止", "75歳以上", "30分未満"];
+const REASONS = ["既設7キロ以上", "屋根貸し", "ローン否決", "75歳以上", "30分未満"];
+
+/* 前に「屋根貸し3年未満禁止」で登録したものは、「屋根貸し」として扱います */
+const REASON_RENAMES = { "屋根貸し3年未満禁止": "屋根貸し" };
+const normReason = (r) => REASON_RENAMES[r] || r || "";
 
 /* 契約キャンセルの理由 */
 const CANCEL_REASONS = ["クーリングオフ", "審査NG", "設置条件NG", "顧客都合", "その他"];
@@ -776,7 +780,7 @@ function buildDeals(logs) {
         excluded,
         owner: l.name,
         closer: it.closer || l.name,
-        reason: it.reason || "",
+        reason: normReason(it.reason),
         by: it.by || "",
         at: it.at || "",
         keiyaku,
@@ -1633,7 +1637,7 @@ function DealEditor({ items, setItems, author }) {
                   <div className="mb-3">
                     <label className="mb-1.5 block text-xs font-medium text-slate-600">未商談の理由</label>
                     <select
-                      value={it.reason || REASONS[0]}
+                      value={normReason(it.reason) || REASONS[0]}
                       onChange={(e) => patch(i, { reason: e.target.value })}
                       className="w-full rounded-lg border border-rose-200 bg-white px-3 py-2 text-sm text-rose-700 shadow-sm focus:outline-none"
                     >
@@ -4139,7 +4143,7 @@ function DealEditModal({ deal, onClose, onSave, currentUser }) {
     appointer: deal.name,
     closer: deal.closer,
     mishodan: deal.mishodan ? 1 : 0,
-    reason: deal.reason || REASONS[0],
+    reason: normReason(deal.reason) || REASONS[0],
     keiyaku: deal.keiyaku ? 1 : 0,
     sales: deal.sales || 0,
     kanko: deal.kanko ? 1 : 0,
@@ -4722,7 +4726,7 @@ function MishodanPage({ deals, onPatchDeal, stats, currentUser, canEdit, editPol
   const toggleMishodan = (d) =>
     patch(
       d.id,
-      d.mishodan ? { mishodan: false, reason: "" } : { mishodan: true, reason: d.reason || REASONS[0] },
+      d.mishodan ? { mishodan: false, reason: "" } : { mishodan: true, reason: normReason(d.reason) || REASONS[0] },
       { by: currentUser, at: stamp() }
     );
 
@@ -9976,7 +9980,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v136</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v137</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">

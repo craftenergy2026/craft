@@ -1,0 +1,1081 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>目標設定・振り返り｜Craft energy</title>
+<style>
+:root{
+  --bg:#F3F5F8; --surface:#FFFFFF; --ink:#172033; --muted:#5B6577; --line:#DCE1EA;
+  --accent:#1F5A96; --accent-ink:#FFFFFF; --accent-soft:#E3ECF7;
+  --shu:#C8442F; --shu-soft:#FBE7E3; --ok:#2E7D4F; --ok-soft:#E2F2E8;
+  --warn:#A8670F; --warn-soft:#FBF0DC;
+  --font-body:"BIZ UDPGothic","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  --font-num:ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --r:10px; color-scheme:light; box-sizing:border-box;
+}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.65}
+[hidden]{display:none!important}
+.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+
+header.top{background:var(--accent);color:#fff;position:sticky;top:0;z-index:20}
+header.top .in{max-width:900px;margin:0 auto;padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header.top h1{margin:0;font-size:16px;font-weight:800}
+header.top .sub{font-size:11px;opacity:.85}
+.spacer{flex:1}
+.ghostbtn{background:rgba(255,255,255,.14);border:0;color:#fff;font:inherit;font-size:12px;
+  padding:5px 11px;border-radius:99px;cursor:pointer}
+.ghostbtn:hover{background:rgba(255,255,255,.24)}
+nav.tabs{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:48px;z-index:15}
+nav.tabs .in{max-width:900px;margin:0 auto;padding:8px 14px;display:flex;gap:8px;overflow-x:auto}
+nav.tabs button{white-space:nowrap;border:0;background:#EEF2F7;color:var(--muted);font:inherit;font-size:13px;
+  font-weight:700;padding:7px 14px;border-radius:99px;cursor:pointer}
+nav.tabs button.on{background:var(--accent);color:#fff}
+
+main{max-width:900px;margin:0 auto;padding:16px 14px 80px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px}
+.panel h2{margin:0 0 4px;font-size:15px;font-weight:800;color:var(--accent)}
+.panel h3{margin:18px 0 8px;font-size:14px;font-weight:700}
+.panel h3:first-of-type{margin-top:4px}
+.hint{margin:4px 0 0;font-size:12px;color:var(--muted);line-height:1.7}
+.sep{height:1px;background:var(--line);margin:18px 0}
+
+label.f{display:block;font-size:12px;color:var(--muted);margin-bottom:10px}
+label.f > span.lbl{display:block;margin-bottom:3px}
+input[type=text],input[type=number],select,textarea{
+  width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);
+  border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{resize:vertical;line-height:1.7}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+
+.grid4{display:grid;gap:10px;grid-template-columns:repeat(4,1fr)}
+.grid3{display:grid;gap:10px;grid-template-columns:repeat(3,1fr)}
+.grid2{display:grid;gap:10px;grid-template-columns:repeat(2,1fr)}
+@media(max-width:640px){ .grid4{grid-template-columns:repeat(2,1fr)} .grid3,.grid2{grid-template-columns:1fr} }
+
+.tile{background:var(--accent-soft);border-radius:8px;padding:10px 12px}
+.tile .k{font-size:11px;color:var(--accent);font-weight:700}
+.tile .v{font-size:19px;font-weight:800;font-family:var(--font-num);line-height:1.3}
+.tile .d{font-size:11px;color:var(--muted)}
+.tile.ok{background:var(--ok-soft)} .tile.ok .k{color:var(--ok)}
+.tile.bad{background:var(--shu-soft)} .tile.bad .k{color:var(--shu)}
+
+.btn{background:var(--accent);color:var(--accent-ink);border:0;font:inherit;font-weight:700;font-size:14px;
+  padding:9px 18px;border-radius:8px;cursor:pointer}
+.btn.ghost{background:var(--surface);color:var(--accent);border:1px solid var(--line);font-weight:600}
+.btn.small{font-size:12px;padding:6px 12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.msg{font-size:12px;color:var(--ok)}
+.msg.bad{color:var(--shu)}
+.pill{font-size:11px;padding:2px 9px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:700}
+.banner{margin:0 0 14px;padding:10px 12px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);font-size:13px}
+
+.bd{width:100%;border-collapse:collapse;font-size:13px}
+.bd th,.bd td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.bd th{background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:700}
+.bd th.l,.bd td.l{text-align:left}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+
+.evalrow{display:grid;gap:10px;grid-template-columns:1fr 1fr;align-items:start;
+  padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
+@media(max-width:700px){ .evalrow{grid-template-columns:1fr} }
+.src{background:#F7F9FC;border-radius:8px;padding:10px 12px}
+.src.empty{color:var(--muted)}
+.srch{font-size:11px;font-weight:800;color:var(--accent);margin-bottom:4px}
+.srcb{font-size:13px;line-height:1.75;white-space:pre-wrap;word-break:break-word}
+
+.suc,.fail{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.suc .no{font-weight:800;color:var(--ok);font-size:13px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.fail .no{font-weight:800;color:var(--shu);font-size:13px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.suc .no .spacer,.fail .no .spacer{flex:1}
+.why{margin-left:10px;padding-left:12px;border-left:2px solid var(--line)}
+
+.todo{margin-top:12px;background:var(--warn-soft);border-radius:8px;padding:10px 14px}
+.todo-h{font-size:12px;font-weight:800;color:var(--warn);margin-bottom:4px}
+.todo-l{margin:0;padding-left:1.2em;font-size:13px;line-height:1.9;color:var(--ink)}
+.todo-l a{color:var(--accent)}
+.mt-sec{margin-bottom:10px}
+.mt-sec h3{margin:0 0 6px;font-size:13px;font-weight:800;color:var(--accent)}
+.mt-body{font-size:14px;line-height:1.8;white-space:pre-wrap;word-break:break-word}
+.mt-body.empty{color:var(--muted)}
+@media print{
+  header.top, nav.tabs, .row, .todo, #tab-goal, #tab-review, #tab-example { display:none!important }
+  #tab-meeting .panel:first-child { display:none }
+  body{background:#fff} main{padding:0} .panel{border:0;padding:0 0 10px;margin:0 0 10px}
+}
+.ex{background:#F7F9FC;border:1px solid var(--line);border-radius:8px;padding:14px;
+  font-size:13px;line-height:1.85;white-space:pre-wrap;word-break:break-word}
+details.ex-wrap{margin-bottom:10px}
+details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--accent);padding:6px 0}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="in">
+    <div>
+      <h1>目標設定・振り返り</h1>
+      <div class="sub">画面 g1</div>
+    </div>
+    <span class="spacer"></span>
+    <span class="pill" id="whoPill">読み込み中…</span>
+    <select id="whoSel" hidden style="width:auto;max-width:9em;font-size:13px"></select>
+    <button class="ghostbtn" id="toMenu">メニュー</button>
+    <button class="ghostbtn" id="logout">ログアウト</button>
+  </div>
+</header>
+
+<nav class="tabs"><div class="in">
+  <button data-tab="goal" class="on">目標設定シート</button>
+  <button data-tab="review">月次振り返り</button>
+  <button data-tab="meeting">面談シート</button>
+  <button data-tab="example">記載例</button>
+</div></nav>
+
+<main>
+  <div class="banner" id="banner" hidden></div>
+
+  <!-- ══════════ 目標設定シート ══════════ -->
+  <section id="tab-goal">
+    <div class="panel">
+      <h2>【目標設定シート】</h2>
+      <p class="hint" id="goalNote"></p>
+      <div class="grid2" style="margin-top:10px">
+        <label class="f"><span class="lbl">名前</span><input id="g-name" type="text" readonly></label>
+        <label class="f"><span class="lbl">大学・学年</span><input id="g-school" type="text" placeholder="例）◯◯大学 2年"></label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>○在り方とビジョン</h2>
+
+      <h3>Q：どういう状態になっていたいか？</h3>
+      <p class="hint">なるべく具体的に。金額や場面が思い浮かぶところまで書きます。</p>
+      <label class="f"><span class="lbl">①</span><textarea id="g-want-0" rows="6"></textarea></label>
+      <label class="f"><span class="lbl">②</span><textarea id="g-want-1" rows="6"></textarea></label>
+
+      <div class="sep"></div>
+      <h3>Q：いつまでにそうなっていたいか？</h3>
+      <p class="hint">期限を決めます。「大学2年冬 月収100万」のように、時期と数字をセットで。</p>
+      <textarea id="g-when" rows="5"></textarea>
+
+      <div class="sep"></div>
+      <h3>Q：なぜそうなっていたいのか？</h3>
+      <p class="hint">ならなかったときのリスクを思い浮かべて書きます。</p>
+      <textarea id="g-why" rows="8"></textarea>
+    </div>
+
+    <div class="panel">
+      <h2>◆目標設定</h2>
+      <h3>【将来目標】<span class="hint" style="margin:0">定性</span></h3>
+      <textarea id="g-future" rows="4"></textarea>
+      <h3>【半年テーマ】<span class="hint" style="margin:0">定性</span></h3>
+      <textarea id="g-half" rows="4"></textarea>
+      <h3>【3ヶ月テーマ】<span class="hint" style="margin:0">定量</span></h3>
+      <textarea id="g-q3num" rows="4"></textarea>
+      <h3 style="margin-top:12px">【3ヶ月テーマ】<span class="hint" style="margin:0">定性</span></h3>
+      <textarea id="g-q3text" rows="4"></textarea>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" id="saveGoal">目標設定シートを保存</button>
+        <span class="msg" id="goalMsg"></span>
+        <button class="btn ghost small" id="copyGoal">コピー</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 月次振り返り ══════════ -->
+  <section id="tab-review" hidden>
+    <div class="panel">
+      <div class="row">
+        <label class="f" style="margin:0;flex:1;min-width:200px">
+          <span class="lbl">振り返る月</span>
+          <select id="monthSel"></select>
+        </label>
+        <button class="btn ghost small" id="copyReview">この月をコピー</button>
+        <span class="msg" id="copyMsg"></span>
+      </div>
+      <p class="hint" id="monthNote"></p>
+      <div class="todo">
+        <div class="todo-h">月末にやること</div>
+        <ol class="todo-l">
+          <li>この画面の<b>月次振り返り</b>を最後まで書く（翌月の目標まで）</li>
+          <li><a href="https://craftenergy2026.github.io/craft/review.html?openExternalBrowser=1" target="_blank" rel="noopener"><b>評価面談フォーム</b></a>に自己評価を出す</li>
+          <li><b>面談シート</b>のタブを開いて、森野さんとの面談に使う</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>●PLAN（月間）<span class="hint" style="margin:0" id="planLabel"></span></h2>
+      <p class="hint">月初に立てた目標です。前の月の振り返りで「翌月の目標」を書いていれば、それが入っています。</p>
+      <div class="grid4">
+        <label class="f"><span class="lbl">出勤数</span><input id="p-shukkin" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">対応数（合計）</span><input id="p-taio" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">アプ数（合計）</span><input id="p-apu" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">アポ数（合計）</span><input id="p-apo" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">商談数</span><input id="p-shodan" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">完工数</span><input id="p-kanko" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">商談アポ率（%）</span><input id="p-rate" type="number" min="0" inputmode="decimal"></label>
+      </div>
+      <p class="hint" id="planPerDay"></p>
+      <label class="f" style="margin-top:10px"><span class="lbl">補足（内訳の想定など）</span><textarea id="p-note" rows="3"></textarea></label>
+    </div>
+
+    <div class="panel">
+      <h2>●DO</h2>
+      <h3>〇KPI（課題設定）</h3>
+      <label class="f"><span class="lbl">①</span><textarea id="r-kpi-0" rows="3"></textarea></label>
+      <label class="f"><span class="lbl">②</span><textarea id="r-kpi-1" rows="3"></textarea></label>
+      <label class="f"><span class="lbl">③</span><textarea id="r-kpi-2" rows="3"></textarea></label>
+      <h3>〇KDI（実行）</h3>
+      <label class="f"><span class="lbl">①</span><textarea id="r-kdi-0" rows="3"></textarea></label>
+      <label class="f"><span class="lbl">②</span><textarea id="r-kdi-1" rows="3"></textarea></label>
+      <label class="f"><span class="lbl">③</span><textarea id="r-kdi-2" rows="3"></textarea></label>
+    </div>
+
+    <div class="panel">
+      <h2>●CHECK 〇結果</h2>
+      <p class="hint" id="resultNote"></p>
+      <div class="grid4" id="resTiles"></div>
+      <h3>内訳</h3>
+      <div class="scroll"><table class="bd" id="phaseTable"></table></div>
+      <h3>アポの内訳</h3>
+      <div class="scroll"><table class="bd" id="apoTable"></table></div>
+      <h3>〇KGI達成率</h3>
+      <div class="grid3" id="achTiles"></div>
+    </div>
+
+    <div class="panel">
+      <h2>〇KDI評価</h2>
+      <p class="hint">
+        可否と、否であれば why3 での真因追求。本質課題を再設定します。<br>
+        主観評価はしません。狙った数字に変化が起きているかどうかで、客観的に決めます。
+      </p>
+      <div id="kdiEvalBox"></div>
+      <div class="sep"></div>
+      <h2>〇KPI評価</h2>
+      <p class="hint">
+        狙った数字に変化があれば継続。KDIを実行したのに数字に直結しなかった場合は、KPIを見直します。<br>
+        KDI評価で別の課題が見つかった場合は、ここに書き足してください。
+      </p>
+      <div id="kpiEvalBox"></div>
+      <label class="f"><span class="lbl">新規KPI</span><textarea id="r-newKpi" rows="3"></textarea></label>
+    </div>
+
+    <div class="panel">
+      <h2>〇成功要因</h2>
+      <div id="sucBox"></div>
+      <button class="btn ghost small" id="addSuc">＋ 成功要因を増やす</button>
+      <h3>〇各事案に対しての伸長策</h3>
+      <textarea id="r-growth" rows="5" placeholder="・&#10;・&#10;・"></textarea>
+    </div>
+
+    <div class="panel">
+      <h2>〇失敗要因<span class="hint" style="margin:0">　各事案に対して why を3つまで深掘り</span></h2>
+      <div id="failBox"></div>
+      <button class="btn ghost small" id="addFail">＋ 失敗要因を増やす</button>
+      <h3>〇各事案に対しての改善策</h3>
+      <textarea id="r-fix" rows="5" placeholder="・&#10;・&#10;・"></textarea>
+    </div>
+
+    <div class="panel">
+      <h2>●次ACTION</h2>
+      <h3>○改善策 <span class="hint" style="margin:0">次回のKDI</span></h3>
+      <textarea id="r-nextFix" rows="5" placeholder="・&#10;・&#10;・"></textarea>
+      <h3>○伸長策 <span class="hint" style="margin:0">次回のKDI</span></h3>
+      <textarea id="r-nextGrow" rows="5" placeholder="・&#10;・&#10;・"></textarea>
+      <div class="sep"></div>
+      <h2>◉仕組み化</h2>
+      <textarea id="r-system" rows="5"></textarea>
+    </div>
+
+    <div class="panel">
+      <h2>〇翌月の目標 <span class="hint" style="margin:0" id="nextLabel"></span></h2>
+      <p class="hint">
+        ここで決めた数字とKPI・KDIが、翌月を開いたときの「●PLAN（月間）」と「●DO」に入ります。
+      </p>
+      <h3>【定量目標】</h3>
+      <div class="grid4">
+        <label class="f"><span class="lbl">出勤数</span><input id="n-shukkin" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">対応数（合計）</span><input id="n-taio" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">アプ数（合計）</span><input id="n-apu" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">アポ数（合計）</span><input id="n-apo" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">商談数</span><input id="n-shodan" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">完工数</span><input id="n-kanko" type="number" min="0" inputmode="numeric"></label>
+        <label class="f"><span class="lbl">商談アポ率（%）</span><input id="n-rate" type="number" min="0" inputmode="decimal"></label>
+      </div>
+      <p class="hint" id="nextPerDay"></p>
+      <label class="f" style="margin-top:10px"><span class="lbl">内訳・前提（○85%△50%×0%、3商談＝1契約 など）</span>
+        <textarea id="n-note" rows="6" placeholder="対応数●＝(土●、日●)×4&#10;●件(●%):インターホン&#10;●件(●%):フロント&#10;●件(●%):ニーズ&#10;●件(●%):アプ&#10;●件(●%):アポ"></textarea>
+      </label>
+      <h3>【課題】KPI（課題設定）</h3>
+      <label class="f"><span class="lbl">①</span><textarea id="n-kpi-0" rows="3"></textarea></label>
+      <label class="f"><span class="lbl">②</span><textarea id="n-kpi-1" rows="3"></textarea></label>
+      <label class="f"><span class="lbl">③</span><textarea id="n-kpi-2" rows="3"></textarea></label>
+      <h3>【改善】KDI（実行）</h3>
+      <label class="f"><span class="lbl">①</span><textarea id="n-kdi-0" rows="3"></textarea></label>
+      <label class="f"><span class="lbl">②</span><textarea id="n-kdi-1" rows="3"></textarea></label>
+      <label class="f"><span class="lbl">③</span><textarea id="n-kdi-2" rows="3"></textarea></label>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" id="saveReview">この月の振り返りを保存</button>
+        <span class="msg" id="reviewMsg"></span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>これまでの振り返り</h2>
+      <p class="hint">行を押すと、その月の内容が上に出ます。</p>
+      <div class="scroll"><table class="bd" id="histTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ══════════ 面談シート ══════════ -->
+  <section id="tab-meeting" hidden>
+    <div class="panel">
+      <h2>面談シート</h2>
+      <p class="hint" id="meetNote"></p>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost small" id="copyMeet">全部コピー</button>
+        <button class="btn ghost small" id="printMeet">印刷・PDFにする</button>
+        <a class="btn ghost small" style="text-decoration:none" id="toReview"
+           href="https://craftenergy2026.github.io/craft/review.html?openExternalBrowser=1"
+           target="_blank" rel="noopener">評価面談フォームを開く</a>
+        <span class="msg" id="meetMsg"></span>
+      </div>
+      <p class="hint" id="meetReady"></p>
+    </div>
+    <div id="meetBody"></div>
+  </section>
+
+  <!-- ══════════ 記載例 ══════════ -->
+  <section id="tab-example" hidden>
+    <div class="panel">
+      <h2>記載例</h2>
+      <p class="hint">はじめて書くときの見本です。そのまま真似る必要はありません。</p>
+      <details class="ex-wrap" open>
+        <summary>◉目標設定面談　記載例</summary>
+        <div class="ex" id="exGoal"></div>
+      </details>
+      <details class="ex-wrap">
+        <summary>◉振り返り　記載例</summary>
+        <div class="ex" id="exReview"></div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<script src="goal-example.js"></script>
+<script>
+/* ══════════════════════════════════════════
+   目標設定・振り返り
+   営業ログと同じログイン・同じデータを使います。
+   画面 g1
+   ══════════════════════════════════════════ */
+const API_URL = "ここにURLを貼り付け";
+const TOKEN_KEY = "craft-sales-token";
+/* 全員ぶんを見られる人。ほかのメンバーは自分のぶんだけです */
+const GOAL_ADMINS = ["森野"];
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const n0 = (v) => { const x = Number(v); return isFinite(x) ? x : 0; };
+const r1 = (v) => Math.round(n0(v) * 10) / 10;
+const pct = (a, b) => (n0(b) > 0 ? Math.round((n0(a) / n0(b)) * 1000) / 10 : 0);
+const pad = (n) => String(n).padStart(2, "0");
+const MARK = (i) => ["①","②","③","④","⑤","⑥","⑦","⑧","⑨","⑩","⑪","⑫"][i] || (i + 1) + ".";
+
+let ME = null, DATA = null, TOKEN = "", WHO = "", YM = "", TAB = "goal";
+let SUC = ["", ""], FAIL = [], BUSY = false;
+
+const ymNow = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
+const ymPlus = (ym, n) => {
+  const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) + n;
+  const d = new Date(y, m - 1, 1);
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1);
+};
+const ymLabel = (ym) => Number(ym.slice(0, 4)) + "年" + Number(ym.slice(5, 7)) + "月";
+const monNum = (ym) => Number(ym.slice(5, 7));
+
+/* ── 通信 ───────────────────────────────── */
+async function api(fn, ...args) {
+  if (!API_URL || API_URL.indexOf("script.google.com") < 0) throw new Error("接続先が設定されていません");
+  const res = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ fn, args })
+  });
+  if (!res.ok) throw new Error("サーバーに接続できませんでした");
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data.result;
+}
+function banner(msg) {
+  const el = $("#banner");
+  if (!msg) { el.hidden = true; return; }
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+/* ── ログから、その月の数字を出します ───────────── */
+const PERIOD_YEAR = new Date().getFullYear();
+/* 日報の日付は "M/D"。年をまたいだ直後は、先の月を去年とみなします */
+function ymOfMd(md) {
+  const m = Number(String(md || "").split("/")[0]);
+  if (!m) return "";
+  let y = PERIOD_YEAR;
+  if (m > new Date().getMonth() + 2) y -= 1;
+  return y + "-" + pad(m);
+}
+function monthResult(name, ym) {
+  const r = { shukkin: 0, taio: 0, apu: 0, apo: 0, shodan: 0, kanko: 0,
+    phInter: 0, phFront: 0, phTarget: 0, phNeeds: 0, phApu: 0, phApo: 0,
+    apoA: 0, apoB: 0, apoC: 0 };
+  (DATA.logs || []).forEach((l) => {
+    if (ymOfMd(l.date) !== ym) return;
+    const items = Array.isArray(l.items) ? l.items : [];
+    if (l.name === name) {
+      const worked = n0(l.taio) + n0(l.apu) + n0(l.apo) > 0;
+      if (worked) r.shukkin += 1;
+      r.taio += n0(l.taio); r.apu += n0(l.apu); r.apo += n0(l.apo);
+      ["phInter","phFront","phTarget","phNeeds","phApu","phApo","apoA","apoB","apoC"]
+        .forEach((k) => { r[k] += n0(l[k]); });
+    }
+    items.forEach((it) => {
+      if ((it.appointer || l.name) !== name) return;
+      const keiyaku = n0(it.keiyaku) > 0 ? 1 : 0;
+      const cancelled = n0(it.cancelled) > 0;
+      const mishodan = n0(it.mishodan) > 0;
+      /* 未商談でも契約が生きていれば商談として数えます（営業ログと同じ） */
+      if (!(mishodan && !(keiyaku > 0 && !cancelled))) r.shodan += 1;
+      if (keiyaku > 0 && !cancelled) r.kanko += 1;
+    });
+  });
+  r.rate = pct(r.shodan, r.apo);      /* 商談アポ率 */
+  r.taioApu = pct(r.apu, r.taio);     /* 対応アプ率 */
+  r.apuApo = pct(r.apo, r.apu);       /* アプアポ率 */
+  return r;
+}
+
+/* ── 保存されているもの ──────────────────────── */
+const yearOf = (ym) => ym.slice(0, 4);
+const goalRec = (who, y) => (((DATA.goalSheet || {})[y] || {})[who]) || null;
+const revRec = (who, ym) => (((DATA.monthReview || {})[who] || {})[ym]) || null;
+
+/* ── 目標設定シート ─────────────────────────── */
+function renderGoal() {
+  const y = String(PERIOD_YEAR);
+  const rec = goalRec(WHO, y);
+  $("#g-name").value = WHO;
+  $("#g-school").value = rec ? (rec.profile || "") : "";
+  $("#g-want-0").value = rec ? (rec.want[0] || "") : "";
+  $("#g-want-1").value = rec ? (rec.want[1] || "") : "";
+  $("#g-when").value = rec ? (rec.when || "") : "";
+  $("#g-why").value = rec ? (rec.why || "") : "";
+  $("#g-future").value = rec ? (rec.future || "") : "";
+  $("#g-half").value = rec ? (rec.half || "") : "";
+  $("#g-q3num").value = rec ? (rec.q3num || "") : "";
+  $("#g-q3text").value = rec ? (rec.q3text || "") : "";
+  $("#goalNote").innerHTML = rec
+    ? y + "年ぶんは保存済みです。いつでも開いて見返せます。"
+      + '<span class="pill" style="margin-left:8px">' + esc(rec.updatedBy || "") + " が記入</span>"
+    : y + "年ぶんはまだ書かれていません。年のはじめに決めて、1年ずっと見返すシートです。";
+}
+
+/* ── 月次振り返り ─────────────────────────── */
+function fillMonthSelect() {
+  const saved = Object.keys((DATA.monthReview || {})[WHO] || {});
+  const set = {};
+  /* 来月・今月と、さかのぼって12か月ぶん。保存済みの月も必ず出します */
+  set[ymPlus(ymNow(), 1)] = true;
+  for (let i = 0; i < 12; i++) set[ymPlus(ymNow(), -i)] = true;
+  saved.forEach((k) => { set[k] = true; });
+  const list = Object.keys(set).sort().reverse();
+  if (!YM || list.indexOf(YM) < 0) YM = ymNow();
+  $("#monthSel").innerHTML = list.map((k) =>
+    '<option value="' + k + '">' + ymLabel(k) + (revRec(WHO, k) ? " ✓記入済み" : "") + "</option>").join("");
+  $("#monthSel").value = YM;
+}
+
+function planFrom(rec, key) {
+  const p = (rec && rec[key]) || {};
+  return {
+    shukkin: n0(p.shukkin), taio: n0(p.taio), apu: n0(p.apu), apo: n0(p.apo),
+    shodan: n0(p.shodan), kanko: n0(p.kanko), rate: n0(p.rate), note: p.note || ""
+  };
+}
+const perDay = (p) =>
+  p.shukkin > 0
+    ? "1日平均　対応 " + r1(p.taio / p.shukkin) + "　アプ " + r1(p.apu / p.shukkin) + "　アポ " + r1(p.apo / p.shukkin)
+    : "出勤数を入れると、1日平均が出ます。";
+
+function renderPlan() {
+  const rec = revRec(WHO, YM);
+  const prev = revRec(WHO, ymPlus(YM, -1));
+  /* ①この月に保存したPLAN ②前の月に決めた翌月の目標 */
+  const p = rec ? planFrom(rec, "plan") : (prev ? planFrom(prev, "nextPlan") : planFrom(null, "plan"));
+  $("#planLabel").textContent = "○" + monNum(YM) + "月目標";
+  ["shukkin","taio","apu","apo","shodan","kanko","rate"].forEach((k) => { $("#p-" + k).value = p[k]; });
+  $("#p-note").value = p.note;
+  $("#planPerDay").textContent = perDay(p);
+
+  const kpi = rec ? rec.kpi : (prev ? prev.nextKpi : ["", "", ""]);
+  const kdi = rec ? rec.kdi : (prev ? prev.nextKdi : ["", "", ""]);
+  for (let i = 0; i < 3; i++) {
+    $("#r-kpi-" + i).value = (kpi && kpi[i]) || "";
+    $("#r-kdi-" + i).value = (kdi && kdi[i]) || "";
+  }
+  $("#monthNote").textContent = rec
+    ? ymLabel(YM) + "ぶんは保存済みです。"
+    : prev
+      ? ymLabel(ymPlus(YM, -1)) + " の「翌月の目標」を入れてあります。"
+      : "月末に、その月を振り返ります。結果の数字は営業ログから自動で入ります。";
+}
+
+function renderResult() {
+  const res = monthResult(WHO, YM);
+  const p = {
+    apo: n0($("#p-apo").value), shodan: n0($("#p-shodan").value),
+    kanko: n0($("#p-kanko").value), rate: n0($("#p-rate").value)
+  };
+  $("#resultNote").textContent = ymLabel(YM) + "の実績です。営業ログの日報と商談から自動で出しています。";
+  const items = [
+    ["出勤数", res.shukkin, "日"], ["対応数", res.taio, ""], ["アプ数", res.apu, ""], ["アポ数", res.apo, "件"],
+    ["商談数", res.shodan, "件"], ["完工数", res.kanko, "件"],
+    ["商談アポ率", res.rate, "%"], ["対応アプ率", res.taioApu, "%"], ["アプアポ率", res.apuApo, "%"]
+  ];
+  $("#resTiles").innerHTML = items.map(([k, v, u]) =>
+    '<div class="tile"><div class="k">' + k + "</div>" +
+    '<div class="v">' + r1(v) + '<span style="font-size:12px">' + u + "</span></div>" +
+    (res.shukkin > 0 && ["対応数","アプ数","アポ数"].indexOf(k) >= 0
+      ? '<div class="d">1日 ' + r1(v / res.shukkin) + "</div>" : "") +
+    "</div>").join("");
+
+  /* 内訳。％はインターホンを100として出します */
+  const base = res.phInter;
+  const ph = [["インターホン", res.phInter], ["フロント", res.phFront], ["対象確認", res.phTarget],
+    ["ニーズ", res.phNeeds], ["アプ", res.phApu], ["アポ", res.phApo]];
+  $("#phaseTable").innerHTML =
+    "<thead><tr><th class='l'>段階</th><th>件数</th><th>インターホン比</th><th>前の段階から</th></tr></thead><tbody>" +
+    ph.map(([k, v], i) =>
+      "<tr><td class='l'>" + k + "</td><td class='num'>" + v + "</td>" +
+      "<td class='num'>" + (base > 0 ? pct(v, base) + "%" : "–") + "</td>" +
+      "<td class='num'>" + (i === 0 ? "–" : (ph[i - 1][1] > 0 ? pct(v, ph[i - 1][1]) + "%" : "–")) + "</td></tr>").join("") +
+    "</tbody>";
+
+  const at = res.apoA + res.apoB + res.apoC;
+  $("#apoTable").innerHTML =
+    "<thead><tr><th class='l'>種類</th><th>件数</th><th>割合</th></tr></thead><tbody>" +
+    [["⚪︎アポ", res.apoA], ["△アポ", res.apoB], ["×アポ", res.apoC]].map(([k, v]) =>
+      "<tr><td class='l'>" + k + "</td><td class='num'>" + v + "</td>" +
+      "<td class='num'>" + (at > 0 ? pct(v, at) + "%" : "–") + "</td></tr>").join("") +
+    "<tr><td class='l'>合計</td><td class='num'>" + at + "</td><td class='num'>–</td></tr></tbody>";
+
+  const ach = [["アポ数", res.apo, p.apo], ["商談数", res.shodan, p.shodan], ["完工数", res.kanko, p.kanko]];
+  $("#achTiles").innerHTML = ach.map(([k, v, g]) => {
+    const r = n0(g) > 0 ? pct(v, g) : null;
+    return '<div class="tile ' + (r == null ? "" : r >= 100 ? "ok" : "bad") + '">' +
+      '<div class="k">' + k + "</div>" +
+      '<div class="v">' + (r == null ? "–" : r + '<span style="font-size:12px">%</span>') + "</div>" +
+      '<div class="d">' + r1(v) + " / " + r1(g) + "</div></div>";
+  }).join("");
+  window.__res = res;
+}
+
+function evalBlock(arr, i, head, id, src) {
+  const full = (src && src[i]) || "";
+  const rows = Math.min(8, Math.max(2, String(full).split("\n").length));
+  return '<div class="evalrow">' +
+    '<div class="src' + (full ? "" : " empty") + '" id="src-' + id + i + '">' +
+      '<div class="srch">' + head + MARK(i) + "</div>" +
+      '<div class="srcb">' + (full ? esc(full) : "（未設定）") + "</div>" +
+    "</div>" +
+    '<label class="f" style="margin:0"><span class="lbl">' + head + MARK(i) + " の評価</span>" +
+    '<textarea id="' + id + i + '" rows="' + rows + '"></textarea></label>' +
+  "</div>";
+}
+
+function grabSuccess() { return SUC.map((_, i) => ($("#suc-" + i) ? $("#suc-" + i).value : SUC[i] || "")); }
+function grabFailure() {
+  return FAIL.map((f, i) => ($("#f" + i + "-what") ? {
+    what: $("#f" + i + "-what").value, why1: $("#f" + i + "-w1").value,
+    why2: $("#f" + i + "-w2").value, why3: $("#f" + i + "-w3").value, core: $("#f" + i + "-core").value
+  } : f));
+}
+function renderSuccess() {
+  $("#sucBox").innerHTML = SUC.map((t, i) =>
+    '<div class="suc"><div class="no">' + MARK(i) + '<span class="spacer"></span>' +
+      (SUC.length > 1 ? '<button class="btn ghost small" data-sucdel="' + i + '">消す</button>' : "") +
+    '</div><textarea id="suc-' + i + '" rows="3"></textarea></div>').join("");
+  SUC.forEach((t, i) => { $("#suc-" + i).value = t || ""; });
+}
+function renderFailure() {
+  $("#failBox").innerHTML = FAIL.map((f, i) =>
+    '<div class="fail"><div class="no">' + MARK(i) + '<span class="spacer"></span>' +
+      (FAIL.length > 1 ? '<button class="btn ghost small" data-faildel="' + i + '">消す</button>' : "") +
+    "</div>" +
+      '<label class="f"><span class="lbl">失敗した事案</span><textarea id="f' + i + '-what" rows="2"></textarea></label>' +
+      '<div class="why">' +
+        '<label class="f"><span class="lbl">why1 ▼</span><textarea id="f' + i + '-w1" rows="2"></textarea></label>' +
+        '<label class="f"><span class="lbl">why2 ▼</span><textarea id="f' + i + '-w2" rows="2"></textarea></label>' +
+        '<label class="f"><span class="lbl">why3 ▼</span><textarea id="f' + i + '-w3" rows="2"></textarea></label>' +
+      "</div>" +
+      '<label class="f" style="margin:0"><span class="lbl">本質課題 →</span><textarea id="f' + i + '-core" rows="2"></textarea></label>' +
+    "</div>").join("");
+  FAIL.forEach((f, i) => {
+    $("#f" + i + "-what").value = f.what || "";
+    $("#f" + i + "-w1").value = f.why1 || "";
+    $("#f" + i + "-w2").value = f.why2 || "";
+    $("#f" + i + "-w3").value = f.why3 || "";
+    $("#f" + i + "-core").value = f.core || "";
+  });
+}
+
+function renderEvals() {
+  const rec = revRec(WHO, YM);
+  const kpi = [0, 1, 2].map((i) => ($("#r-kpi-" + i) ? $("#r-kpi-" + i).value : ""));
+  const kdi = [0, 1, 2].map((i) => ($("#r-kdi-" + i) ? $("#r-kdi-" + i).value : ""));
+  $("#kdiEvalBox").innerHTML = [0, 1, 2].map((i) => evalBlock("kdi", i, "KDI", "kdie-", kdi)).join("");
+  $("#kpiEvalBox").innerHTML = [0, 1, 2].map((i) => evalBlock("kpi", i, "KPI", "kpie-", kpi)).join("");
+  for (let i = 0; i < 3; i++) {
+    $("#kdie-" + i).value = rec ? (rec.kdiEval[i] || "") : "";
+    $("#kpie-" + i).value = rec ? (rec.kpiEval[i] || "") : "";
+  }
+  $("#r-newKpi").value = rec ? (rec.newKpi || "") : "";
+
+  const sv = (rec && Array.isArray(rec.success)) ? rec.success.slice() : [];
+  while (sv.length < 2) sv.push("");
+  SUC = sv;
+  const fv = (rec && Array.isArray(rec.failure)) ? rec.failure.map((x) => ({ ...x })) : [];
+  while (fv.length < 2) fv.push({ what: "", why1: "", why2: "", why3: "", core: "" });
+  FAIL = fv;
+  renderSuccess();
+  renderFailure();
+
+  $("#r-growth").value = rec ? (rec.growth || "") : "";
+  $("#r-fix").value = rec ? (rec.fix || "") : "";
+  $("#r-nextFix").value = rec ? (rec.nextFix || "") : "";
+  $("#r-nextGrow").value = rec ? (rec.nextGrow || "") : "";
+  $("#r-system").value = rec ? (rec.system || "") : "";
+}
+
+/* KPI・KDIを直したら、評価の左の中身だけ合わせます（書きかけは消しません） */
+function refreshEvalSource() {
+  [["kdie-", "r-kdi-"], ["kpie-", "r-kpi-"]].forEach(([dst, src]) => {
+    for (let i = 0; i < 3; i++) {
+      const box = $("#src-" + dst + i);
+      if (!box) continue;
+      const full = $("#" + src + i) ? $("#" + src + i).value : "";
+      box.className = "src" + (full.trim() ? "" : " empty");
+      box.querySelector(".srcb").textContent = full.trim() ? full : "（未設定）";
+    }
+  });
+}
+
+function renderNext() {
+  const rec = revRec(WHO, YM);
+  const p = planFrom(rec, "nextPlan");
+  $("#nextLabel").textContent = "○" + monNum(ymPlus(YM, 1)) + "月目標";
+  ["shukkin","taio","apu","apo","shodan","kanko","rate"].forEach((k) => { $("#n-" + k).value = p[k]; });
+  $("#n-note").value = p.note;
+  $("#nextPerDay").textContent = perDay(p);
+  for (let i = 0; i < 3; i++) {
+    $("#n-kpi-" + i).value = rec ? ((rec.nextKpi || [])[i] || "") : "";
+    $("#n-kdi-" + i).value = rec ? ((rec.nextKdi || [])[i] || "") : "";
+  }
+}
+
+function renderHistory() {
+  const mine = (DATA.monthReview || {})[WHO] || {};
+  const keys = Object.keys(mine).sort().reverse();
+  if (!keys.length) {
+    $("#histTable").innerHTML = '<tbody><tr><td class="l" style="color:var(--muted)">まだ保存された振り返りはありません。</td></tr></tbody>';
+    return;
+  }
+  let h = "<thead><tr><th class='l'>月</th><th>アポ</th><th>商談</th><th>完工</th><th>商談アポ率</th></tr></thead><tbody>";
+  keys.forEach((k) => {
+    const res = monthResult(WHO, k);
+    h += "<tr data-ym='" + k + "' style='cursor:pointer'" + (k === YM ? " class='on'" : "") + ">" +
+      "<td class='l'>" + ymLabel(k) + "</td>" +
+      "<td class='num'>" + res.apo + "</td><td class='num'>" + res.shodan + "</td>" +
+      "<td class='num'>" + res.kanko + "</td><td class='num'>" + res.rate + "%</td></tr>";
+  });
+  $("#histTable").innerHTML = h + "</tbody>";
+}
+
+function renderReview() {
+  fillMonthSelect();
+  renderPlan();
+  renderResult();
+  renderEvals();
+  renderNext();
+  renderHistory();
+}
+
+/* ── 面談シート ──────────────────────────────
+   目標設定シートとその月の振り返りを、1枚に並べます。
+   森野さんとの面談で、上から順に見ていけるようにしています。 */
+function renderMeeting() {
+  const y = String(PERIOD_YEAR);
+  const g = goalRec(WHO, y);
+  const rec = revRec(WHO, YM);
+  const res = monthResult(WHO, YM);
+  const p = rec ? planFrom(rec, "plan") : { apo: 0, shodan: 0, kanko: 0, shukkin: 0, taio: 0, apu: 0, rate: 0, note: "" };
+
+  $("#meetNote").textContent =
+    ymLabel(YM) + " の振り返りと、" + y + "年の目標設定シートを1枚にまとめたものです。面談ではこの順に見ていきます。";
+  const miss = [];
+  if (!g) miss.push("目標設定シート");
+  if (!rec) miss.push(ymLabel(YM) + "の振り返り");
+  $("#meetReady").innerHTML = miss.length
+    ? '<b style="color:var(--shu)">' + miss.join("と") + "が、まだ保存されていません。</b>面談までに書いてください。"
+    : "目標設定シートと振り返りは保存済みです。評価面談フォームも出したか確認してください。";
+
+  const sec = (title, body) =>
+    '<div class="mt-sec"><h3>' + esc(title) + "</h3>" +
+    '<div class="mt-body' + (String(body || "").trim() ? "" : " empty") + '">' +
+      (String(body || "").trim() ? esc(body) : "（未記入）") + "</div></div>";
+  const card = (head, inner) => '<div class="panel"><h2>' + esc(head) + "</h2>" + inner + "</div>";
+
+  let h = "";
+  /* 1. 在り方とビジョン */
+  h += card("1. 在り方とビジョン（" + y + "年）",
+    sec("名前・大学", WHO + "　" + ((g && g.profile) || "")) +
+    sec("どういう状態になっていたいか ①", g ? g.want[0] : "") +
+    sec("どういう状態になっていたいか ②", g ? g.want[1] : "") +
+    sec("いつまでに", g ? g.when : "") +
+    sec("なぜそうなっていたいのか", g ? g.why : ""));
+
+  /* 2. 目標 */
+  h += card("2. 目標",
+    sec("将来目標（定性）", g ? g.future : "") +
+    sec("半年テーマ（定性）", g ? g.half : "") +
+    sec("3ヶ月テーマ（定量）", g ? g.q3num : "") +
+    sec("3ヶ月テーマ（定性）", g ? g.q3text : ""));
+
+  /* 3. 数字 */
+  const line = (k, plan, act, u) =>
+    "<tr><td class='l'>" + k + "</td><td class='num'>" + r1(plan) + (u || "") +
+    "</td><td class='num'>" + r1(act) + (u || "") + "</td><td class='num'>" +
+    (n0(plan) > 0 ? pct(act, plan) + "%" : "–") + "</td></tr>";
+  h += card("3. " + monNum(YM) + "月の数字",
+    '<div class="scroll"><table class="bd">' +
+      "<thead><tr><th class='l'>項目</th><th>目標</th><th>実績</th><th>達成率</th></tr></thead><tbody>" +
+      line("出勤数", p.shukkin, res.shukkin, "") +
+      line("対応数", p.taio, res.taio, "") +
+      line("アプ数", p.apu, res.apu, "") +
+      line("アポ数", p.apo, res.apo, "") +
+      line("商談数", p.shodan, res.shodan, "") +
+      line("完工数", p.kanko, res.kanko, "") +
+      line("商談アポ率", p.rate, res.rate, "%") +
+      "<tr><td class='l'>対応アプ率</td><td class='num'>–</td><td class='num'>" + res.taioApu + "%</td><td class='num'>–</td></tr>" +
+      "<tr><td class='l'>アプアポ率</td><td class='num'>–</td><td class='num'>" + res.apuApo + "%</td><td class='num'>–</td></tr>" +
+    "</tbody></table></div>");
+
+  /* 4. KPI・KDIと評価 */
+  let ev = "";
+  [0, 1, 2].forEach((i) => {
+    const kpi = rec ? (rec.kpi[i] || "") : "";
+    const kdi = rec ? (rec.kdi[i] || "") : "";
+    if (!kpi && !kdi) return;
+    ev += '<div class="evalrow">' +
+      '<div class="src"><div class="srch">KPI' + MARK(i) + "</div><div class='srcb'>" + esc(kpi || "（未設定）") + "</div>" +
+      '<div class="srch" style="margin-top:8px">KDI' + MARK(i) + "</div><div class='srcb'>" + esc(kdi || "（未設定）") + "</div></div>" +
+      '<div>' + sec("KPI評価", rec ? rec.kpiEval[i] : "") + sec("KDI評価", rec ? rec.kdiEval[i] : "") + "</div>" +
+    "</div>";
+  });
+  h += card("4. KPI・KDIと、その評価", (ev || '<p class="hint">KPI・KDIがまだ書かれていません。</p>') +
+    sec("新規KPI", rec ? rec.newKpi : ""));
+
+  /* 5. 成功要因・失敗要因 */
+  let sf = "";
+  ((rec && rec.success) || []).forEach((t, i) => { if (String(t).trim()) sf += sec("成功要因 " + MARK(i), t); });
+  sf += sec("伸長策", rec ? rec.growth : "");
+  ((rec && rec.failure) || []).forEach((f, i) => {
+    if (!String(f.what || "").trim() && !String(f.core || "").trim()) return;
+    sf += sec("失敗要因 " + MARK(i), f.what) +
+      sec("why1 ▼", f.why1) + sec("why2 ▼", f.why2) + sec("why3 ▼", f.why3) + sec("本質課題 →", f.core);
+  });
+  sf += sec("改善策", rec ? rec.fix : "");
+  h += card("5. 成功要因と失敗要因", sf);
+
+  /* 6. 次アクション */
+  h += card("6. 次ACTION・仕組み化",
+    sec("改善策（次回のKDI）", rec ? rec.nextFix : "") +
+    sec("伸長策（次回のKDI）", rec ? rec.nextGrow : "") +
+    sec("仕組み化", rec ? rec.system : ""));
+
+  /* 7. 翌月の目標 */
+  const np = planFrom(rec, "nextPlan");
+  h += card("7. " + monNum(ymPlus(YM, 1)) + "月の目標",
+    '<div class="scroll"><table class="bd">' +
+      "<thead><tr><th class='l'>項目</th><th>目標</th><th>1日平均</th></tr></thead><tbody>" +
+      [["出勤数", np.shukkin, null], ["対応数", np.taio, np.shukkin], ["アプ数", np.apu, np.shukkin],
+       ["アポ数", np.apo, np.shukkin], ["商談数", np.shodan, null], ["完工数", np.kanko, null],
+       ["商談アポ率", np.rate, null]].map(([k, val, d]) =>
+        "<tr><td class='l'>" + k + "</td><td class='num'>" + r1(val) + (k === "商談アポ率" ? "%" : "") +
+        "</td><td class='num'>" + (d > 0 ? r1(val / d) : "–") + "</td></tr>").join("") +
+    "</tbody></table></div>" +
+    sec("内訳・前提", np.note) +
+    [0, 1, 2].map((i) => sec("来月のKPI " + MARK(i), rec ? ((rec.nextKpi || [])[i] || "") : "")).join("") +
+    [0, 1, 2].map((i) => sec("来月のKDI " + MARK(i), rec ? ((rec.nextKdi || [])[i] || "") : "")).join(""));
+
+  /* 8. 評価面談フォーム */
+  h += card("8. 評価面談フォーム",
+    '<p class="hint">自己評価は別の画面で出します。提出したかどうかは、そちらで確認してください。</p>' +
+    '<p style="margin:8px 0 0"><a href="https://craftenergy2026.github.io/craft/review.html?openExternalBrowser=1" target="_blank" rel="noopener">評価面談フォームを開く</a></p>');
+
+  $("#meetBody").innerHTML = h;
+}
+
+function meetingText() {
+  const t = $("#meetBody").innerText || "";
+  return "【面談シート】" + WHO + "　" + ymLabel(YM) + "\n\n" + t;
+}
+
+function renderAll() {
+  renderGoal();
+  renderReview();
+  renderMeeting();
+}
+
+/* ── コピー用のテキスト ───────────────────────── */
+const v = (id) => ($(id) ? $(id).value : "");
+function goalText() {
+  const L = ["【目標設定シート】", "名前：" + WHO, "大学・学年：" + v("#g-school"), "",
+    "○在り方とビジョン", "", "Q：どういう状態になっていたいか？", "①", v("#g-want-0"), "", "②", v("#g-want-1"), "",
+    "Q：いつまでにそうなっていたいか？", v("#g-when"), "",
+    "Q：なぜそうなっていたいのか？", v("#g-why"), "",
+    "◆目標設定", "【将来目標】定性", v("#g-future"), "",
+    "【半年テーマ】定性", v("#g-half"), "",
+    "【3ヶ月テーマ】定量", v("#g-q3num"), "", "定性", v("#g-q3text")];
+  return L.join("\n");
+}
+function reviewText() {
+  const res = window.__res || {};
+  const m = monNum(YM), nm = monNum(ymPlus(YM, 1));
+  const pv = (k) => v("#p-" + k);
+  const nv = (k) => v("#n-" + k);
+  const sh = n0(pv("shukkin")), rsh = n0(res.shukkin);
+  const L = [];
+  L.push("◎振り返りFMT", "名前：" + WHO, "");
+  L.push("●PLAN（月間）", "○" + m + "月目標");
+  L.push("・出勤数：" + pv("shukkin"));
+  L.push("・対応数：" + pv("taio") + "（1日平均 " + (sh > 0 ? r1(n0(pv("taio")) / sh) : "-") + "）");
+  L.push("・アポ数：" + pv("apo") + "（1日平均 " + (sh > 0 ? r1(n0(pv("apo")) / sh) : "-") + "）");
+  L.push("・商談数：" + pv("shodan"), "・完工数：" + pv("kanko"), "・商談アポ率：" + pv("rate") + "%");
+  if (v("#p-note")) L.push(v("#p-note"));
+  L.push("", "●DO", "〇KPI（課題設定）");
+  [0,1,2].forEach((i) => L.push(MARK(i) + " " + v("#r-kpi-" + i)));
+  L.push("", "〇KDI（実行）");
+  [0,1,2].forEach((i) => L.push(MARK(i) + " " + v("#r-kdi-" + i)));
+  L.push("", "●CHECK", "〇" + m + "月結果");
+  L.push("・出勤数：" + res.shukkin);
+  L.push("・対応数：" + res.taio + "（1日平均 " + (rsh > 0 ? r1(res.taio / rsh) : "-") + "）");
+  L.push("・アポ数：" + res.apo + "（1日平均 " + (rsh > 0 ? r1(res.apo / rsh) : "-") + "）");
+  L.push("・商談数：" + res.shodan, "・完工数：" + res.kanko);
+  L.push("・商談アポ率：" + res.rate + "%", "・対応アプ率：" + res.taioApu + "%", "・アプアポ率：" + res.apuApo + "%");
+  const base = res.phInter || 0;
+  L.push("", "内訳");
+  [["インターホン", res.phInter], ["フロント", res.phFront], ["対象確認", res.phTarget],
+   ["ニーズ", res.phNeeds], ["アプ", res.phApu], ["アポ", res.phApo]]
+    .forEach(([k, x]) => L.push(x + "件(" + (base > 0 ? pct(x, base) : 0) + "%):" + k));
+  const at = n0(res.apoA) + n0(res.apoB) + n0(res.apoC);
+  L.push("内訳)");
+  [["⚪︎アポ", res.apoA], ["△アポ", res.apoB], ["×アポ", res.apoC]]
+    .forEach(([k, x]) => L.push(k + ":" + x + "件(" + (at > 0 ? pct(x, at) : 0) + "%)"));
+  L.push("", "〇KGI達成率");
+  L.push("・アポ数：" + pct(res.apo, n0(pv("apo"))) + "%");
+  L.push("・商談数：" + pct(res.shodan, n0(pv("shodan"))) + "%");
+  L.push("・完工数：" + pct(res.kanko, n0(pv("kanko"))) + "%");
+  L.push("", "〇KDI評価");
+  [0,1,2].forEach((i) => L.push("KDI" + MARK(i), v("#kdie-" + i), ""));
+  L.push("○KPI評価");
+  [0,1,2].forEach((i) => L.push("KPI" + MARK(i), v("#kpie-" + i), ""));
+  L.push("新規KPI：", v("#r-newKpi"), "");
+  L.push("〇成功要因");
+  grabSuccess().forEach((t, i) => L.push(MARK(i) + " " + t));
+  L.push("", "〇各事案に対しての伸長策", v("#r-growth"), "");
+  L.push("〇失敗要因");
+  grabFailure().forEach((f, i) => {
+    L.push(MARK(i) + " " + (f.what || ""));
+    L.push("why1▼ " + (f.why1 || ""), "why2▼ " + (f.why2 || ""), "why3▼ " + (f.why3 || ""));
+    L.push("本質課題", "→ " + (f.core || ""), "");
+  });
+  L.push("〇各事案に対しての改善策", v("#r-fix"), "");
+  L.push("●次ACTION", "○改善策（次回のKDI）", v("#r-nextFix"), "");
+  L.push("○伸長策（次回のKDI）", v("#r-nextGrow"), "");
+  L.push("◉仕組み化", v("#r-system"), "");
+  L.push("〇" + nm + "月目標", "【定量目標】");
+  const nsh = n0(nv("shukkin"));
+  L.push("・出勤数：" + nv("shukkin"));
+  L.push("・対応数：" + nv("taio") + "（1日平均 " + (nsh > 0 ? r1(n0(nv("taio")) / nsh) : "-") + "）");
+  L.push("・アポ数：" + nv("apo") + "（1日平均 " + (nsh > 0 ? r1(n0(nv("apo")) / nsh) : "-") + "）");
+  L.push("・商談数：" + nv("shodan"), "・完工数：" + nv("kanko"), "・商談アポ率：" + nv("rate") + "%");
+  if (v("#n-note")) L.push(v("#n-note"));
+  L.push("", "【課題】KPI（課題設定）");
+  [0,1,2].forEach((i) => L.push(MARK(i) + " " + v("#n-kpi-" + i)));
+  L.push("", "【改善】KDI（実行）");
+  [0,1,2].forEach((i) => L.push(MARK(i) + " " + v("#n-kdi-" + i)));
+  return L.join("\n");
+}
+async function copyText(t, el) {
+  try { await navigator.clipboard.writeText(t); el.textContent = "コピーしました"; }
+  catch (e) { el.textContent = "コピーできませんでした"; }
+  setTimeout(() => { el.textContent = ""; }, 3000);
+}
+
+/* ── 保存 ───────────────────────────────── */
+async function save(fn, args, msgEl, okText) {
+  if (BUSY) return;
+  BUSY = true;
+  msgEl.className = "msg";
+  msgEl.textContent = "保存しています…";
+  try {
+    DATA = await api(fn, ...args);
+    msgEl.textContent = okText;
+    setTimeout(() => { msgEl.textContent = ""; }, 3000);
+    renderAll();
+  } catch (e) {
+    msgEl.className = "msg bad";
+    msgEl.textContent = (e && e.message) || "保存できませんでした";
+  }
+  BUSY = false;
+}
+
+$("#saveGoal").addEventListener("click", () => {
+  save("saveGoalSheet", [String(PERIOD_YEAR), {
+    profile: { school: v("#g-school") },
+    want: [v("#g-want-0"), v("#g-want-1")],
+    when: v("#g-when"), why: v("#g-why"),
+    future: v("#g-future"), half: v("#g-half"),
+    q3num: v("#g-q3num"), q3text: v("#g-q3text")
+  }, TOKEN, WHO], $("#goalMsg"), PERIOD_YEAR + "年ぶんを保存しました");
+});
+
+$("#saveReview").addEventListener("click", () => {
+  const pick = (p) => ({
+    shukkin: n0(v(p + "shukkin")), taio: n0(v(p + "taio")), apu: n0(v(p + "apu")),
+    apo: n0(v(p + "apo")), shodan: n0(v(p + "shodan")), kanko: n0(v(p + "kanko")),
+    rate: n0(v(p + "rate")), note: v(p + "note")
+  });
+  save("saveMonthReview", [YM, {
+    plan: pick("#p-"),
+    kpi: [0,1,2].map((i) => v("#r-kpi-" + i)),
+    kdi: [0,1,2].map((i) => v("#r-kdi-" + i)),
+    kdiEval: [0,1,2].map((i) => v("#kdie-" + i)),
+    kpiEval: [0,1,2].map((i) => v("#kpie-" + i)),
+    newKpi: v("#r-newKpi"),
+    success: grabSuccess(),
+    growth: v("#r-growth"),
+    failure: grabFailure(),
+    fix: v("#r-fix"),
+    nextFix: v("#r-nextFix"),
+    nextGrow: v("#r-nextGrow"),
+    system: v("#r-system"),
+    nextPlan: pick("#n-"),
+    nextKpi: [0,1,2].map((i) => v("#n-kpi-" + i)),
+    nextKdi: [0,1,2].map((i) => v("#n-kdi-" + i))
+  }, TOKEN, WHO], $("#reviewMsg"), ymLabel(YM) + " を保存しました");
+});
+
+$("#copyGoal").addEventListener("click", () => copyText(goalText(), $("#goalMsg")));
+$("#copyMeet").addEventListener("click", () => copyText(meetingText(), $("#meetMsg")));
+$("#printMeet").addEventListener("click", () => window.print());
+$("#copyReview").addEventListener("click", () => copyText(reviewText(), $("#copyMsg")));
+
+$("#addSuc").addEventListener("click", () => {
+  if (SUC.length >= 12) return;
+  SUC = grabSuccess().concat([""]);
+  renderSuccess();
+});
+$("#addFail").addEventListener("click", () => {
+  if (FAIL.length >= 12) return;
+  FAIL = grabFailure().concat([{ what: "", why1: "", why2: "", why3: "", core: "" }]);
+  renderFailure();
+});
+document.addEventListener("click", (e) => {
+  const sd = e.target.closest("[data-sucdel]");
+  if (sd) {
+    SUC = grabSuccess().filter((_, k) => k !== Number(sd.dataset.sucdel));
+    if (!SUC.length) SUC = [""];
+    renderSuccess();
+    return;
+  }
+  const fd = e.target.closest("[data-faildel]");
+  if (fd) {
+    FAIL = grabFailure().filter((_, k) => k !== Number(fd.dataset.faildel));
+    if (!FAIL.length) FAIL = [{ what: "", why1: "", why2: "", why3: "", core: "" }];
+    renderFailure();
+    return;
+  }
+  const tr = e.target.closest("tr[data-ym]");
+  if (tr) { YM = tr.dataset.ym; renderReview(); renderMeeting(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+});
+
+document.addEventListener("change", (e) => {
+  const id = e.target.id || "";
+  if (id === "whoSel") { WHO = e.target.value; renderAll(); return; }
+  if (id === "monthSel") { YM = e.target.value; renderReview(); renderMeeting(); return; }
+  if (/^r-(kpi|kdi)-[012]$/.test(id)) { refreshEvalSource(); return; }
+  if (/^p-(shukkin|taio|apu|apo|shodan|kanko|rate)$/.test(id)) {
+    $("#planPerDay").textContent = perDay({
+      shukkin: n0(v("#p-shukkin")), taio: n0(v("#p-taio")), apu: n0(v("#p-apu")), apo: n0(v("#p-apo"))
+    });
+    renderResult();
+    return;
+  }
+  if (/^n-(shukkin|taio|apu|apo)$/.test(id)) {
+    $("#nextPerDay").textContent = perDay({
+      shukkin: n0(v("#n-shukkin")), taio: n0(v("#n-taio")), apu: n0(v("#n-apu")), apo: n0(v("#n-apo"))
+    });
+  }
+});
+
+document.querySelectorAll("nav.tabs button").forEach((b) => {
+  b.addEventListener("click", () => {
+    TAB = b.dataset.tab;
+    document.querySelectorAll("nav.tabs button").forEach((x) => x.classList.toggle("on", x === b));
+      if (TAB === "meeting") renderMeeting();
+    ["goal", "review", "meeting", "example"].forEach((t) => { $("#tab-" + t).hidden = t !== TAB; });
+    window.scrollTo({ top: 0 });
+  });
+});
+$("#toMenu").addEventListener("click", () => { location.href = "./index.html"; });
+$("#logout").addEventListener("click", () => {
+  try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  location.href = "./index.html";
+});
+
+/* ── 起動 ───────────────────────────────── */
+(async function boot() {
+  try { TOKEN = localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { TOKEN = ""; }
+  if (!TOKEN) { location.href = "./index.html?next=goal"; return; }
+  try {
+    const res = await api("resume", TOKEN);
+    if (!res || !res.ok) { location.href = "./index.html?next=goal"; return; }
+    ME = res.me;
+    DATA = res.data || (await api("getData", TOKEN));
+    WHO = ME.name;
+    YM = ymNow();
+    $("#whoPill").textContent = ME.name + " さん";
+    if (GOAL_ADMINS.indexOf(ME.name) >= 0) {
+      const names = ((DATA.roster) || []).map((u) => u.name);
+      if (names.length) {
+        const sel = $("#whoSel");
+        sel.hidden = false;
+        sel.innerHTML = names.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");
+        sel.value = names.indexOf(ME.name) >= 0 ? ME.name : names[0];
+        WHO = sel.value;
+      }
+    }
+    $("#exGoal").textContent = EXAMPLE_GOAL;
+    $("#exReview").textContent = EXAMPLE_REVIEW;
+    renderAll();
+  } catch (e) {
+    banner("営業ログに接続できませんでした：" + ((e && e.message) || e));
+  }
+})();
+</script>
+</body>
+</html>

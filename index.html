@@ -88,6 +88,10 @@
         <span class="t">営業目標ナビ</span>
         <span class="d">月間目標から逆算した行動計画と、日々の振り返り</span>
       </a>
+      <a class="choice" href="./goal.html">
+        <span class="t">目標設定・振り返り</span>
+        <span class="d">年始に決める目標設定シートと、月末の振り返り。面談シートもここから</span>
+      </a>
       <a class="choice" href="./pdca.html">
         <span class="t">振り返り</span>
         <span class="d">鬼速PDCA。毎週月曜に、前の土日を振り返る。過去の振り返りも見返せます</span>
@@ -161,6 +165,7 @@ function showError(msg) {
       if (next === "navi") { location.href = "./navi.html"; return; }
       if (next === "log") { location.href = "./log.html"; return; }
       if (next === "pdca") { location.href = "./pdca.html"; return; }
+      if (next === "goal") { location.href = "./goal.html"; return; }
       if (next === "recruit" && res.me.recruiter) { location.href = "./recruit.html"; return; }
       showMenu(res.me);
     } else {
@@ -187,6 +192,7 @@ $("go").addEventListener("click", async function () {
       if (next === "navi") { location.href = "./navi.html"; return; }
       if (next === "log") { location.href = "./log.html"; return; }
       if (next === "pdca") { location.href = "./pdca.html"; return; }
+      if (next === "goal") { location.href = "./goal.html"; return; }
       if (next === "recruit" && res.me.recruiter) { location.href = "./recruit.html"; return; }
       showMenu(res.me);
     }

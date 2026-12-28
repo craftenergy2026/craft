@@ -139,7 +139,11 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
   <!-- ══════════ 目標設定シート ══════════ -->
   <section id="tab-goal">
     <div class="panel">
-      <h2>【目標設定シート】<span class="pill" id="goalWho" style="margin-left:8px"></span></h2>
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">【目標設定シート】<span class="pill" id="goalWho" style="margin-left:8px"></span></h2>
+        <label class="f" style="margin:0"><span class="lbl">対象の年</span>
+          <select id="yearSel" style="width:auto"></select></label>
+      </div>
       <p class="hint" id="goalNote"></p>
     </div>
 
@@ -385,6 +389,13 @@ let ME = null, DATA = null, TOKEN = "", WHO = "", YM = "", TAB = "goal";
 let SUC = ["", ""], FAIL = [], BUSY = false;
 
 const ymNow = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
+/* 目標設定シートは年のはじめに書くものなので、
+   11月・12月に開いたときは、はじめから来年ぶんを出します */
+const defaultGoalYear = () => {
+  const d = new Date();
+  return d.getFullYear() + (d.getMonth() + 1 >= 11 ? 1 : 0);
+};
+let GY = defaultGoalYear();
 const ymPlus = (ym, n) => {
   const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) + n;
   const d = new Date(y, m - 1, 1);
@@ -457,10 +468,19 @@ function monthResult(name, ym) {
 const yearOf = (ym) => ym.slice(0, 4);
 const goalRec = (who, y) => (((DATA.goalSheet || {})[y] || {})[who]) || null;
 const revRec = (who, ym) => (((DATA.monthReview || {})[who] || {})[ym]) || null;
+/* 営業ログの「今月の目標」。月初に本人が入れたものです */
+const logTarget = (who, ym) => (((DATA.monthTargets || {})[ym] || {})[who]) || null;
 
 /* ── 目標設定シート ─────────────────────────── */
 function renderGoal() {
-  const y = String(PERIOD_YEAR);
+  const y = String(GY);
+  const sel = $("#yearSel");
+  const years = [];
+  for (let k = defaultGoalYear() + 1; k >= 2026; k--) years.push(k);
+  if (years.indexOf(GY) < 0) years.push(GY);
+  sel.innerHTML = years.sort((a, b) => b - a)
+    .map((k) => '<option value="' + k + '">' + k + "年</option>").join("");
+  sel.value = String(GY);
   const rec = goalRec(WHO, y);
   $("#goalWho").textContent = WHO + " さん／" + y + "年";
   $("#g-want-0").value = rec ? (rec.want[0] || "") : "";
@@ -504,27 +524,45 @@ const perDay = (p) =>
     ? "1日平均　対応 " + r1(p.taio / p.shukkin) + "　アプ " + r1(p.apu / p.shukkin) + "　アポ " + r1(p.apo / p.shukkin)
     : "出勤数を入れると、1日平均が出ます。";
 
+/* PLAN（月間）をどこから出すか。
+   ①この月に保存した振り返りのPLAN
+   ②営業ログで本人が決めた今月の目標
+   ③前の月の振り返りに書いた「翌月の目標」 */
+function planOf(who, ym) {
+  const rec = revRec(who, ym);
+  if (rec) return { p: planFrom(rec, "plan"), from: "saved" };
+  const t = logTarget(who, ym);
+  if (t) return { p: Object.assign(planFrom(null, "plan"), {
+    shukkin: n0(t.shukkin), taio: n0(t.taio), apu: n0(t.apu), apo: n0(t.apo),
+    shodan: n0(t.shodan), kanko: n0(t.kanko), rate: n0(t.rate)
+  }), from: "log" };
+  const prev = revRec(who, ymPlus(ym, -1));
+  if (prev) return { p: planFrom(prev, "nextPlan"), from: "prev" };
+  return { p: planFrom(null, "plan"), from: "none" };
+}
+
 function renderPlan() {
   const rec = revRec(WHO, YM);
-  const prev = revRec(WHO, ymPlus(YM, -1));
-  /* ①この月に保存したPLAN ②前の月に決めた翌月の目標 */
-  const p = rec ? planFrom(rec, "plan") : (prev ? planFrom(prev, "nextPlan") : planFrom(null, "plan"));
+  const src = planOf(WHO, YM);
+  const p = src.p;
   $("#planLabel").textContent = "○" + monNum(YM) + "月目標";
   ["shukkin","taio","apu","apo","shodan","kanko","rate"].forEach((k) => { $("#p-" + k).value = p[k]; });
   $("#p-note").value = p.note;
   $("#planPerDay").textContent = perDay(p);
 
+  const prev = revRec(WHO, ymPlus(YM, -1));
   const kpi = rec ? rec.kpi : (prev ? prev.nextKpi : ["", "", ""]);
   const kdi = rec ? rec.kdi : (prev ? prev.nextKdi : ["", "", ""]);
   for (let i = 0; i < 3; i++) {
     $("#r-kpi-" + i).value = (kpi && kpi[i]) || "";
     $("#r-kdi-" + i).value = (kdi && kdi[i]) || "";
   }
-  $("#monthNote").textContent = rec
-    ? ymLabel(YM) + "ぶんは保存済みです。"
-    : prev
-      ? ymLabel(ymPlus(YM, -1)) + " の「翌月の目標」を入れてあります。"
-      : "月末に、その月を振り返ります。結果の数字は営業ログから自動で入ります。";
+  $("#monthNote").textContent = {
+    saved: ymLabel(YM) + "ぶんは保存済みです。",
+    log: "月間目標は、営業ログで決めた " + ymLabel(YM) + " の目標を入れてあります。直すこともできます。",
+    prev: ymLabel(ymPlus(YM, -1)) + " の「翌月の目標」を入れてあります。",
+    none: "月末に、その月を振り返ります。結果の数字は営業ログから自動で入ります。"
+  }[src.from];
 }
 
 function renderResult() {
@@ -711,11 +749,11 @@ function renderReview() {
    目標設定シートとその月の振り返りを、1枚に並べます。
    森野さんとの面談で、上から順に見ていけるようにしています。 */
 function renderMeeting() {
-  const y = String(PERIOD_YEAR);
+  const y = String(GY);
   const g = goalRec(WHO, y);
   const rec = revRec(WHO, YM);
   const res = monthResult(WHO, YM);
-  const p = rec ? planFrom(rec, "plan") : { apo: 0, shodan: 0, kanko: 0, shukkin: 0, taio: 0, apu: 0, rate: 0, note: "" };
+  const p = planOf(WHO, YM).p;
 
   $("#meetNote").textContent =
     ymLabel(YM) + " の振り返りと、" + y + "年の目標設定シートを1枚にまとめたものです。面談ではこの順に見ていきます。";
@@ -836,7 +874,7 @@ function renderAll() {
 /* ── コピー用のテキスト ───────────────────────── */
 const v = (id) => ($(id) ? $(id).value : "");
 function goalText() {
-  const L = ["【目標設定シート】", WHO + "　" + PERIOD_YEAR + "年", "",
+  const L = ["【目標設定シート】", WHO + "　" + GY + "年", "",
     "○在り方とビジョン", "", "Q：どういう状態になっていたいか？", "①", v("#g-want-0"), "", "②", v("#g-want-1"), "",
     "Q：いつまでにそうなっていたいか？", v("#g-when"), "",
     "Q：なぜそうなっていたいのか？", v("#g-why"), "",
@@ -938,12 +976,12 @@ async function save(fn, args, msgEl, okText) {
 }
 
 $("#saveGoal").addEventListener("click", () => {
-  save("saveGoalSheet", [String(PERIOD_YEAR), {
+  save("saveGoalSheet", [String(GY), {
     want: [v("#g-want-0"), v("#g-want-1")],
     when: v("#g-when"), why: v("#g-why"),
     future: v("#g-future"), half: v("#g-half"),
     q3num: v("#g-q3num"), q3text: v("#g-q3text")
-  }, TOKEN, WHO], $("#goalMsg"), PERIOD_YEAR + "年ぶんを保存しました");
+  }, TOKEN, WHO], $("#goalMsg"), GY + "年ぶんを保存しました");
 });
 
 $("#saveReview").addEventListener("click", () => {
@@ -1009,6 +1047,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const id = e.target.id || "";
   if (id === "whoSel") { WHO = e.target.value; renderAll(); return; }
+  if (id === "yearSel") { GY = Number(e.target.value); renderGoal(); renderMeeting(); return; }
   if (id === "monthSel") { YM = e.target.value; renderReview(); renderMeeting(); return; }
   if (/^r-(kpi|kdi)-[012]$/.test(id)) { refreshEvalSource(); return; }
   if (/^p-(shukkin|taio|apu|apo|shodan|kanko|rate)$/.test(id)) {

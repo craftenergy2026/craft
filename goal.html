@@ -139,12 +139,8 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
   <!-- ══════════ 目標設定シート ══════════ -->
   <section id="tab-goal">
     <div class="panel">
-      <h2>【目標設定シート】</h2>
+      <h2>【目標設定シート】<span class="pill" id="goalWho" style="margin-left:8px"></span></h2>
       <p class="hint" id="goalNote"></p>
-      <div class="grid2" style="margin-top:10px">
-        <label class="f"><span class="lbl">名前</span><input id="g-name" type="text" readonly></label>
-        <label class="f"><span class="lbl">大学・学年</span><input id="g-school" type="text" placeholder="例）◯◯大学 2年"></label>
-      </div>
     </div>
 
     <div class="panel">
@@ -372,7 +368,7 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
    営業ログと同じログイン・同じデータを使います。
    画面 g1
    ══════════════════════════════════════════ */
-const API_URL = "ここにURLを貼り付け";
+const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otaoXSf4ApaLzSLK9loCrCP1rkF0e1C483fO-cnoM1bIocFinA/exec";
 const TOKEN_KEY = "craft-sales-token";
 /* 全員ぶんを見られる人。ほかのメンバーは自分のぶんだけです */
 const GOAL_ADMINS = ["森野"];
@@ -466,8 +462,7 @@ const revRec = (who, ym) => (((DATA.monthReview || {})[who] || {})[ym]) || null;
 function renderGoal() {
   const y = String(PERIOD_YEAR);
   const rec = goalRec(WHO, y);
-  $("#g-name").value = WHO;
-  $("#g-school").value = rec ? (rec.profile || "") : "";
+  $("#goalWho").textContent = WHO + " さん／" + y + "年";
   $("#g-want-0").value = rec ? (rec.want[0] || "") : "";
   $("#g-want-1").value = rec ? (rec.want[1] || "") : "";
   $("#g-when").value = rec ? (rec.when || "") : "";
@@ -739,8 +734,7 @@ function renderMeeting() {
 
   let h = "";
   /* 1. 在り方とビジョン */
-  h += card("1. 在り方とビジョン（" + y + "年）",
-    sec("名前・大学", WHO + "　" + ((g && g.profile) || "")) +
+  h += card("1. " + WHO + " さんの在り方とビジョン（" + y + "年）",
     sec("どういう状態になっていたいか ①", g ? g.want[0] : "") +
     sec("どういう状態になっていたいか ②", g ? g.want[1] : "") +
     sec("いつまでに", g ? g.when : "") +
@@ -842,7 +836,7 @@ function renderAll() {
 /* ── コピー用のテキスト ───────────────────────── */
 const v = (id) => ($(id) ? $(id).value : "");
 function goalText() {
-  const L = ["【目標設定シート】", "名前：" + WHO, "大学・学年：" + v("#g-school"), "",
+  const L = ["【目標設定シート】", WHO + "　" + PERIOD_YEAR + "年", "",
     "○在り方とビジョン", "", "Q：どういう状態になっていたいか？", "①", v("#g-want-0"), "", "②", v("#g-want-1"), "",
     "Q：いつまでにそうなっていたいか？", v("#g-when"), "",
     "Q：なぜそうなっていたいのか？", v("#g-why"), "",
@@ -945,7 +939,6 @@ async function save(fn, args, msgEl, okText) {
 
 $("#saveGoal").addEventListener("click", () => {
   save("saveGoalSheet", [String(PERIOD_YEAR), {
-    profile: { school: v("#g-school") },
     want: [v("#g-want-0"), v("#g-want-1")],
     when: v("#g-when"), why: v("#g-why"),
     future: v("#g-future"), half: v("#g-half"),

@@ -9596,7 +9596,7 @@ const NAV_ITEMS = [
    ここに Apps Script のウェブアプリURLを貼り付けてください
    （デプロイを管理 → ウェブアプリのURL。末尾が /exec のもの）
    ══════════════════════════════════════════ */
-const API_URL = "ここにURLを貼り付け";
+const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otaoXSf4ApaLzSLK9loCrCP1rkF0e1C483fO-cnoM1bIocFinA/exec";
 
 async function callServer(fn, ...args) {
   if (!API_URL || API_URL.indexOf("script.google.com") < 0) {
@@ -9980,7 +9980,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v138</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v139</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">
@@ -10059,6 +10059,13 @@ function App() {
         <div className="md:hidden" style={{ backgroundColor: NAVY }}>
           <div className="flex items-center justify-between gap-3 px-6 py-4">
             <span className="text-lg font-bold text-white">Craft energy</span>
+            <a
+              href="./index.html"
+              className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold text-white transition hover:opacity-80"
+              style={{ backgroundColor: "rgba(255,255,255,0.18)" }}
+            >
+              <LayoutDashboard size={15} /> メニュー
+            </a>
             <div className="flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3" style={{ backgroundColor: "rgba(255,255,255,0.18)" }} title={me.email || currentUser}>
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-xs font-bold" style={{ color: NAVY }}>
                 {currentUser.slice(0, 1)}

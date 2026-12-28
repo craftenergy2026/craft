@@ -239,9 +239,9 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
       <h2>●CHECK 〇結果</h2>
       <p class="hint" id="resultNote"></p>
       <div class="grid4" id="resTiles"></div>
-      <h3>内訳</h3>
+      <h3>内訳 <span class="hint" style="margin:0">全体（対応数）を100％としたときの割合と、前の月との差</span></h3>
       <div class="scroll"><table class="bd" id="phaseTable"></table></div>
-      <h3>アポの内訳</h3>
+      <h3>アポの内訳 <span class="hint" style="margin:0">アポ全体を100％としたときの割合と、前の月との差</span></h3>
       <div class="scroll"><table class="bd" id="apoTable"></table></div>
       <h3>〇KGI達成率</h3>
       <div class="grid3" id="achTiles"></div>
@@ -591,25 +591,55 @@ function renderResult() {
       ? '<div class="d">1日 ' + r1(v / res.shukkin) + "</div>" : "") +
     "</div>").join("");
 
-  /* 内訳。％はインターホンを100として出します */
-  const base = res.phInter;
-  const ph = [["インターホン", res.phInter], ["フロント", res.phFront], ["対象確認", res.phTarget],
-    ["ニーズ", res.phNeeds], ["アプ", res.phApu], ["アポ", res.phApo]];
+  /* 内訳。全体（対応数）を100％としたときの、各フェーズの割合です。
+     前の月の同じ割合と並べて、上がったか下がったかが分かるようにしています */
+  const prevRes = monthResult(WHO, ymPlus(YM, -1));
+  const phaseOf = (r) => [["インターホン", r.phInter], ["フロント", r.phFront], ["対象確認", r.phTarget],
+    ["ニーズ", r.phNeeds], ["アプ", r.phApu], ["アポ", r.phApo]];
+  const ph = phaseOf(res), pph = phaseOf(prevRes);
+  const base = res.taio > 0 ? res.taio : res.phInter;
+  const pbase = prevRes.taio > 0 ? prevRes.taio : prevRes.phInter;
+  /* ポイント差。増えたら緑、減ったら赤 */
+  const diff = (now, before) => {
+    if (before == null) return "<td class='num'>–</td>";
+    const d = Math.round((now - before) * 10) / 10;
+    if (d === 0) return "<td class='num' style='color:var(--muted)'>±0</td>";
+    const col = d > 0 ? "var(--ok)" : "var(--shu)";
+    return "<td class='num' style='color:" + col + "'>" + (d > 0 ? "+" : "") + d + "</td>";
+  };
+  const prevLabel = ymLabel(ymPlus(YM, -1));
+  const rows = (list, plist, b, pb) => list.map(([k, v], i) => {
+    const pv = plist[i][1];
+    const r = b > 0 ? pct(v, b) : null;
+    const pr = pb > 0 ? pct(pv, pb) : null;
+    return "<tr><td class='l'>" + k + "</td>" +
+      "<td class='num'>" + v + "</td>" +
+      "<td class='num'>" + (r == null ? "–" : r + "%") + "</td>" +
+      "<td class='num' style='color:var(--muted)'>" + pv + "</td>" +
+      "<td class='num' style='color:var(--muted)'>" + (pr == null ? "–" : pr + "%") + "</td>" +
+      (r == null || pr == null ? "<td class='num'>–</td>" : diff(r, pr)) + "</tr>";
+  }).join("");
+
   $("#phaseTable").innerHTML =
-    "<thead><tr><th class='l'>段階</th><th>件数</th><th>インターホン比</th><th>前の段階から</th></tr></thead><tbody>" +
-    ph.map(([k, v], i) =>
-      "<tr><td class='l'>" + k + "</td><td class='num'>" + v + "</td>" +
-      "<td class='num'>" + (base > 0 ? pct(v, base) + "%" : "–") + "</td>" +
-      "<td class='num'>" + (i === 0 ? "–" : (ph[i - 1][1] > 0 ? pct(v, ph[i - 1][1]) + "%" : "–")) + "</td></tr>").join("") +
-    "</tbody>";
+    "<thead><tr><th class='l'>段階</th><th>件数</th><th>割合</th>" +
+      "<th>" + prevLabel + "</th><th>前月の割合</th><th>差</th></tr></thead><tbody>" +
+    "<tr><td class='l'>全体（対応数）</td><td class='num'>" + base + "</td><td class='num'>100%</td>" +
+      "<td class='num' style='color:var(--muted)'>" + pbase + "</td>" +
+      "<td class='num' style='color:var(--muted)'>" + (pbase > 0 ? "100%" : "–") + "</td>" +
+      "<td class='num'>–</td></tr>" +
+    rows(ph, pph, base, pbase) + "</tbody>";
 
   const at = res.apoA + res.apoB + res.apoC;
+  const pat = prevRes.apoA + prevRes.apoB + prevRes.apoC;
+  const apoList = (r) => [["⚪︎アポ", r.apoA], ["△アポ", r.apoB], ["×アポ", r.apoC]];
   $("#apoTable").innerHTML =
-    "<thead><tr><th class='l'>種類</th><th>件数</th><th>割合</th></tr></thead><tbody>" +
-    [["⚪︎アポ", res.apoA], ["△アポ", res.apoB], ["×アポ", res.apoC]].map(([k, v]) =>
-      "<tr><td class='l'>" + k + "</td><td class='num'>" + v + "</td>" +
-      "<td class='num'>" + (at > 0 ? pct(v, at) + "%" : "–") + "</td></tr>").join("") +
-    "<tr><td class='l'>合計</td><td class='num'>" + at + "</td><td class='num'>–</td></tr></tbody>";
+    "<thead><tr><th class='l'>種類</th><th>件数</th><th>割合</th>" +
+      "<th>" + prevLabel + "</th><th>前月の割合</th><th>差</th></tr></thead><tbody>" +
+    rows(apoList(res), apoList(prevRes), at, pat) +
+    "<tr><td class='l'>合計</td><td class='num'>" + at + "</td><td class='num'>" + (at > 0 ? "100%" : "–") + "</td>" +
+      "<td class='num' style='color:var(--muted)'>" + pat + "</td>" +
+      "<td class='num' style='color:var(--muted)'>" + (pat > 0 ? "100%" : "–") + "</td>" +
+      "<td class='num'>–</td></tr></tbody>";
 
   const ach = [["アポ数", res.apo, p.apo], ["商談数", res.shodan, p.shodan], ["完工数", res.kanko, p.kanko]];
   $("#achTiles").innerHTML = ach.map(([k, v, g]) => {
@@ -939,15 +969,32 @@ function reviewText() {
   L.push("・アポ数：" + res.apo + "（1日平均 " + (rsh > 0 ? r1(res.apo / rsh) : "-") + "）");
   L.push("・商談数：" + res.shodan, "・完工数：" + res.kanko);
   L.push("・商談アポ率：" + res.rate + "%", "・対応アプ率：" + res.taioApu + "%", "・アプアポ率：" + res.apuApo + "%");
-  const base = res.phInter || 0;
-  L.push("", "内訳");
-  [["インターホン", res.phInter], ["フロント", res.phFront], ["対象確認", res.phTarget],
-   ["ニーズ", res.phNeeds], ["アプ", res.phApu], ["アポ", res.phApo]]
-    .forEach(([k, x]) => L.push(x + "件(" + (base > 0 ? pct(x, base) : 0) + "%):" + k));
+  const pr = monthResult(WHO, ymPlus(YM, -1));
+  const base = n0(res.taio) || n0(res.phInter);
+  const pbase = n0(pr.taio) || n0(pr.phInter);
+  const dLabel = (a, b) => {
+    if (!(base > 0) || !(pbase > 0)) return "";
+    const d = Math.round((a - b) * 10) / 10;
+    return "　前月 " + b + "%（" + (d > 0 ? "+" : "") + d + "）";
+  };
+  L.push("", "内訳（全体 " + base + " を100%として）");
+  [["インターホン", res.phInter, pr.phInter], ["フロント", res.phFront, pr.phFront],
+   ["対象確認", res.phTarget, pr.phTarget], ["ニーズ", res.phNeeds, pr.phNeeds],
+   ["アプ", res.phApu, pr.phApu], ["アポ", res.phApo, pr.phApo]]
+    .forEach(([k, x, px]) => {
+      const a = base > 0 ? pct(x, base) : 0, b = pbase > 0 ? pct(px, pbase) : 0;
+      L.push(x + "件(" + a + "%):" + k + dLabel(a, b));
+    });
   const at = n0(res.apoA) + n0(res.apoB) + n0(res.apoC);
+  const pat = n0(pr.apoA) + n0(pr.apoB) + n0(pr.apoC);
   L.push("内訳)");
-  [["⚪︎アポ", res.apoA], ["△アポ", res.apoB], ["×アポ", res.apoC]]
-    .forEach(([k, x]) => L.push(k + ":" + x + "件(" + (at > 0 ? pct(x, at) : 0) + "%)"));
+  [["⚪︎アポ", res.apoA, pr.apoA], ["△アポ", res.apoB, pr.apoB], ["×アポ", res.apoC, pr.apoC]]
+    .forEach(([k, x, px]) => {
+      const a = at > 0 ? pct(x, at) : 0, b = pat > 0 ? pct(px, pat) : 0;
+      const d = Math.round((a - b) * 10) / 10;
+      L.push(k + ":" + x + "件(" + a + "%)" +
+        (at > 0 && pat > 0 ? "　前月 " + b + "%（" + (d > 0 ? "+" : "") + d + "）" : ""));
+    });
   L.push("", "〇KGI達成率");
   L.push("・アポ数：" + pct(res.apo, n0(pv("apo"))) + "%");
   L.push("・商談数：" + pct(res.shodan, n0(pv("shodan"))) + "%");

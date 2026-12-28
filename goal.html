@@ -120,6 +120,7 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
     </div>
     <span class="spacer"></span>
     <span class="pill" id="whoPill">読み込み中…</span>
+    <span class="pill" id="whoSelLabel" hidden>メンバー</span>
     <select id="whoSel" hidden style="width:auto;max-width:9em;font-size:13px"></select>
     <button class="ghostbtn" id="toMenu">メニュー</button>
     <button class="ghostbtn" id="logout">ログアウト</button>
@@ -345,6 +346,11 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
       </div>
       <p class="hint" id="meetReady"></p>
     </div>
+    <div class="panel" id="meetRoster" hidden>
+      <h2>メンバー一覧</h2>
+      <p class="hint">押すと、その人の面談シートに切り替わります。</p>
+      <div class="scroll"><table class="bd" id="meetRosterTable"></table></div>
+    </div>
     <div id="meetBody"></div>
   </section>
 
@@ -376,6 +382,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otao
 const TOKEN_KEY = "craft-sales-token";
 /* 全員ぶんを見られる人。ほかのメンバーは自分のぶんだけです */
 const GOAL_ADMINS = ["森野"];
+const isGoalAdmin = () => !!ME && GOAL_ADMINS.indexOf(ME.name) >= 0;
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -858,6 +865,31 @@ function renderMeeting() {
     '<p style="margin:8px 0 0"><a href="https://craftenergy2026.github.io/craft/review.html?openExternalBrowser=1" target="_blank" rel="noopener">評価面談フォームを開く</a></p>');
 
   $("#meetBody").innerHTML = h;
+  renderMeetRoster();
+}
+
+/* 森野だけに出る、メンバーごとの記入状況。面談の前に、埋め漏れが一目で分かります */
+function renderMeetRoster() {
+  const box = $("#meetRoster");
+  if (!isGoalAdmin()) { box.hidden = true; return; }
+  box.hidden = false;
+  const y = String(GY);
+  const names = ((DATA.roster) || []).map((u) => u.name).filter(Boolean);
+  const mark = (ok) => ok
+    ? '<span class="pill" style="background:var(--ok-soft);color:var(--ok)">記入済み</span>'
+    : '<span class="pill" style="background:var(--shu-soft);color:var(--shu)">未記入</span>';
+  $("#meetRosterTable").innerHTML =
+    "<thead><tr><th class='l'>メンバー</th><th>目標設定シート（" + y + "年）</th><th>" +
+      ymLabel(YM) + "の振り返り</th><th>アポ</th><th>商談</th><th>完工</th></tr></thead><tbody>" +
+    names.map((nm) => {
+      const res = monthResult(nm, YM);
+      return "<tr data-who='" + esc(nm) + "' style='cursor:pointer'" + (nm === WHO ? " class='on'" : "") + ">" +
+        "<td class='l'>" + esc(nm) + (nm === WHO ? " ←表示中" : "") + "</td>" +
+        "<td>" + mark(!!goalRec(nm, y)) + "</td>" +
+        "<td>" + mark(!!revRec(nm, YM)) + "</td>" +
+        "<td class='num'>" + res.apo + "</td><td class='num'>" + res.shodan +
+        "</td><td class='num'>" + res.kanko + "</td></tr>";
+    }).join("") + "</tbody>";
 }
 
 function meetingText() {
@@ -1040,6 +1072,15 @@ document.addEventListener("click", (e) => {
     renderFailure();
     return;
   }
+  const tw = e.target.closest("tr[data-who]");
+  if (tw) {
+    WHO = tw.dataset.who;
+    const sel = $("#whoSel");
+    if (sel) sel.value = WHO;
+    renderAll();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
   const tr = e.target.closest("tr[data-ym]");
   if (tr) { YM = tr.dataset.ym; renderReview(); renderMeeting(); window.scrollTo({ top: 0, behavior: "smooth" }); }
 });
@@ -1091,11 +1132,12 @@ $("#logout").addEventListener("click", () => {
     WHO = ME.name;
     YM = ymNow();
     $("#whoPill").textContent = ME.name + " さん";
-    if (GOAL_ADMINS.indexOf(ME.name) >= 0) {
+    if (isGoalAdmin()) {
       const names = ((DATA.roster) || []).map((u) => u.name);
       if (names.length) {
         const sel = $("#whoSel");
         sel.hidden = false;
+        $("#whoSelLabel").hidden = false;
         sel.innerHTML = names.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("");
         sel.value = names.indexOf(ME.name) >= 0 ? ME.name : names[0];
         WHO = sel.value;

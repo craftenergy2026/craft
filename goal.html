@@ -201,7 +201,7 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
         <ol class="todo-l">
           <li>この画面の<b>月次振り返り</b>を最後まで書く（翌月の目標まで）</li>
           <li><a href="https://craftenergy2026.github.io/craft/review.html?openExternalBrowser=1" target="_blank" rel="noopener"><b>評価面談フォーム</b></a>に自己評価を出す</li>
-          <li><b>面談シート</b>のタブを開いて、森野さんとの面談に使う</li>
+          <li><b>面談シート</b>のタブを開いて、面談に使う</li>
         </ol>
       </div>
     </div>
@@ -747,7 +747,7 @@ function renderReview() {
 
 /* ── 面談シート ──────────────────────────────
    目標設定シートとその月の振り返りを、1枚に並べます。
-   森野さんとの面談で、上から順に見ていけるようにしています。 */
+   面談で、上から順に見ていけるようにしています。 */
 function renderMeeting() {
   const y = String(GY);
   const g = goalRec(WHO, y);

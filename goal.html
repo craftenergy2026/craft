@@ -91,6 +91,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-soft);bor
 .suc .no .spacer,.fail .no .spacer{flex:1}
 .why{margin-left:10px;padding-left:12px;border-left:2px solid var(--line)}
 
+.autobadge{position:fixed;right:14px;bottom:14px;z-index:40;font-size:12px;font-weight:700;
+  padding:8px 14px;border-radius:99px;background:var(--ink);color:#fff;
+  box-shadow:0 4px 14px rgba(23,32,51,.25)}
+.autobadge.ok{background:var(--ok)}
+.autobadge.bad{background:var(--shu)}
+@media print{ .autobadge{display:none!important} }
 .todo{margin-top:12px;background:var(--warn-soft);border-radius:8px;padding:10px 14px}
 .todo-h{font-size:12px;font-weight:800;color:var(--warn);margin-bottom:4px}
 .todo-l{margin:0;padding-left:1.2em;font-size:13px;line-height:1.9;color:var(--ink)}
@@ -116,7 +122,7 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
   <div class="in">
     <div>
       <h1>目標設定・振り返り</h1>
-      <div class="sub">画面 g1</div>
+      <div class="sub">画面 g2</div>
     </div>
     <span class="spacer"></span>
     <span class="pill" id="whoPill">読み込み中…</span>
@@ -133,6 +139,8 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
   <button data-tab="meeting">面談シート</button>
   <button data-tab="example">記載例</button>
 </div></nav>
+
+<div class="autobadge" id="autoBadge" hidden></div>
 
 <main>
   <div class="banner" id="banner" hidden></div>
@@ -178,10 +186,11 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
       <h3 style="margin-top:12px">【3ヶ月テーマ】<span class="hint" style="margin:0">定性</span></h3>
       <textarea id="g-q3text" rows="4"></textarea>
       <div class="row" style="margin-top:14px">
-        <button class="btn" id="saveGoal">目標設定シートを保存</button>
+        <button class="btn" id="saveGoal">いま保存する</button>
         <span class="msg" id="goalMsg"></span>
         <button class="btn ghost small" id="copyGoal">コピー</button>
       </div>
+      <p class="hint">書いたところは自動で保存されます。このボタンはすぐ保存したいときだけ使ってください。</p>
     </div>
   </section>
 
@@ -319,9 +328,10 @@ details.ex-wrap > summary{cursor:pointer;font-weight:700;font-size:13px;color:va
       <label class="f"><span class="lbl">②</span><textarea id="n-kdi-1" rows="3"></textarea></label>
       <label class="f"><span class="lbl">③</span><textarea id="n-kdi-2" rows="3"></textarea></label>
       <div class="row" style="margin-top:14px">
-        <button class="btn" id="saveReview">この月の振り返りを保存</button>
+        <button class="btn" id="saveReview">いま保存する</button>
         <span class="msg" id="reviewMsg"></span>
       </div>
+      <p class="hint">書いたところは自動で保存されます。途中でやめても、次に開いたときに続きから書けます。</p>
     </div>
 
     <div class="panel">
@@ -490,6 +500,20 @@ const yearOf = (ym) => ym.slice(0, 4);
 const goalRec = (who, y) => (((DATA.goalSheet || {})[y] || {})[who]) || null;
 const revRec = (who, ym) => (((DATA.monthReview || {})[who] || {})[ym]) || null;
 /* 営業ログの「今月の目標」。月初に本人が入れたものです */
+/* まだサーバーに届いていない下書き。保存済みの記録と同じ形で返します */
+function draftOf(kind, who, key) {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(draftKey(kind, who, key)) || "null"); } catch (e) {}
+  if (!d || !d.body) return null;
+  const rec = kind === "goal" ? goalRec(who, key) : revRec(who, key);
+  const at = rec ? Number(rec.updatedAt || 0) : 0;
+  if (!(Number(d.at) > at + 1500)) { clearDraft(kind, who, key); return null; }
+  return d.body;
+}
+/* いま画面に出している記録。下書きのほうが新しければ、そちらを使います */
+const curGoal = () => draftOf("goal", WHO, String(GY)) || goalRec(WHO, String(GY));
+const curRev = () => draftOf("review", WHO, YM) || revRec(WHO, YM);
+
 const logTarget = (who, ym) => (((DATA.monthTargets || {})[ym] || {})[who]) || null;
 
 /* ── 目標設定シート ─────────────────────────── */
@@ -502,7 +526,7 @@ function renderGoal() {
   sel.innerHTML = years.sort((a, b) => b - a)
     .map((k) => '<option value="' + k + '">' + k + "年</option>").join("");
   sel.value = String(GY);
-  const rec = goalRec(WHO, y);
+  const rec = curGoal();
   $("#goalWho").textContent = WHO + " さん／" + y + "年";
   $("#g-want-0").value = rec ? (rec.want[0] || "") : "";
   $("#g-want-1").value = rec ? (rec.want[1] || "") : "";
@@ -561,7 +585,7 @@ const perDay = (p) =>
    ②営業ログで本人が決めた今月の目標
    ③前の月の振り返りに書いた「翌月の目標」 */
 function planOf(who, ym) {
-  const rec = revRec(who, ym);
+  const rec = (who === WHO && ym === YM) ? curRev() : revRec(who, ym);
   if (rec) return { p: planFrom(rec, "plan"), from: "saved" };
   const t = logTarget(who, ym);
   if (t) return { p: Object.assign(planFrom(null, "plan"), {
@@ -574,7 +598,7 @@ function planOf(who, ym) {
 }
 
 function renderPlan() {
-  const rec = revRec(WHO, YM);
+  const rec = curRev();
   const src = planOf(WHO, YM);
   const p = src.p;
   $("#planLabel").textContent = "○" + monNum(YM) + "月目標";
@@ -719,7 +743,7 @@ function renderFailure() {
 }
 
 function renderEvals() {
-  const rec = revRec(WHO, YM);
+  const rec = curRev();
   const kpi = [0, 1, 2].map((i) => ($("#r-kpi-" + i) ? $("#r-kpi-" + i).value : ""));
   const kdi = [0, 1, 2].map((i) => ($("#r-kdi-" + i) ? $("#r-kdi-" + i).value : ""));
   $("#kdiEvalBox").innerHTML = [0, 1, 2].map((i) => evalBlock("kdi", i, "KDI", "kdie-", kdi)).join("");
@@ -760,7 +784,7 @@ function refreshEvalSource() {
 }
 
 function renderNext() {
-  const rec = revRec(WHO, YM);
+  const rec = curRev();
   const p = planFrom(rec, "nextPlan");
   $("#nextLabel").textContent = "○" + monNum(ymPlus(YM, 1)) + "月目標";
   ["shukkin","taio","apu","apo","shodan","kanko","rate"].forEach((k) => { $("#n-" + k).value = p[k]; });
@@ -804,8 +828,8 @@ function renderReview() {
    面談で、上から順に見ていけるようにしています。 */
 function renderMeeting() {
   const y = String(GY);
-  const g = goalRec(WHO, y);
-  const rec = revRec(WHO, YM);
+  const g = curGoal();
+  const rec = curRev();
   const res = monthResult(WHO, YM);
   const p = planOf(WHO, YM).p;
 
@@ -1053,45 +1077,46 @@ async function copyText(t, el) {
   setTimeout(() => { el.textContent = ""; }, 3000);
 }
 
-/* ── 保存 ───────────────────────────────── */
-async function save(fn, args, msgEl, okText) {
-  if (BUSY) return;
-  BUSY = true;
-  msgEl.className = "msg";
-  msgEl.textContent = "保存しています…";
-  try {
-    DATA = await api(fn, ...args);
-    msgEl.textContent = okText;
-    setTimeout(() => { msgEl.textContent = ""; }, 3000);
-    renderAll();
-  } catch (e) {
-    msgEl.className = "msg bad";
-    msgEl.textContent = (e && e.message) || "保存できませんでした";
-  }
-  BUSY = false;
+/* ── 自動保存 ──────────────────────────────
+   保存ボタンを押さなくても、書いたところは残ります。
+   ・打つたびに、この端末に下書きとして残します（すぐ・通信なし）
+   ・手が止まって6秒たつと、サーバーに保存します
+   ・タブを閉じる・隠す、月やメンバーを変えるときにも保存します
+   ・通信できなかったときは下書きが残り、次に開いたときに続きから書けます
+   ══════════════════════════════════════════ */
+const AUTO_WAIT = 6000;
+let autoTimer = null;
+let PEND = { goal: null, review: null };   /* 画面にある、まだ送っていない変更 */
+let QUEUE = [];                            /* 送り待ちにした中身 */
+let LAST = {};                             /* 最後に送った中身。同じなら送りません */
+let sending = false;
+
+const draftKey = (kind, who, key) => "craft-goal-draft:" + kind + ":" + who + ":" + key;
+const keyOf = (kind) => (kind === "goal" ? String(GY) : YM);
+function clearDraft(kind, who, key) {
+  try { localStorage.removeItem(draftKey(kind, who, key)); } catch (e) {}
 }
 
-$("#saveGoal").addEventListener("click", () => {
-  save("saveGoalSheet", [String(GY), {
+function goalBody() {
+  return {
     want: [v("#g-want-0"), v("#g-want-1")],
     when: v("#g-when"), why: v("#g-why"),
     future: v("#g-future"), half: v("#g-half"),
     q3num: v("#g-q3num"), q3text: v("#g-q3text")
-  }, TOKEN, WHO], $("#goalMsg"), GY + "年ぶんを保存しました");
-});
-
-$("#saveReview").addEventListener("click", () => {
-  const pick = (p) => ({
-    shukkin: n0(v(p + "shukkin")), taio: n0(v(p + "taio")), apu: n0(v(p + "apu")),
-    apo: n0(v(p + "apo")), shodan: n0(v(p + "shodan")), kanko: n0(v(p + "kanko")),
-    rate: n0(v(p + "rate")), note: v(p + "note")
+  };
+}
+function reviewBody() {
+  const pick = (pre) => ({
+    shukkin: n0(v(pre + "shukkin")), taio: n0(v(pre + "taio")), apu: n0(v(pre + "apu")),
+    apo: n0(v(pre + "apo")), shodan: n0(v(pre + "shodan")), kanko: n0(v(pre + "kanko")),
+    rate: n0(v(pre + "rate")), note: v(pre + "note")
   });
-  save("saveMonthReview", [YM, {
+  return {
     plan: pick("#p-"),
-    kpi: [0,1,2].map((i) => v("#r-kpi-" + i)),
-    kdi: [0,1,2].map((i) => v("#r-kdi-" + i)),
-    kdiEval: [0,1,2].map((i) => v("#kdie-" + i)),
-    kpiEval: [0,1,2].map((i) => v("#kpie-" + i)),
+    kpi: [0, 1, 2].map((i) => v("#r-kpi-" + i)),
+    kdi: [0, 1, 2].map((i) => v("#r-kdi-" + i)),
+    kdiEval: [0, 1, 2].map((i) => v("#kdie-" + i)),
+    kpiEval: [0, 1, 2].map((i) => v("#kpie-" + i)),
     newKpi: v("#r-newKpi"),
     success: grabSuccess(),
     growth: v("#r-growth"),
@@ -1101,9 +1126,128 @@ $("#saveReview").addEventListener("click", () => {
     nextGrow: v("#r-nextGrow"),
     system: v("#r-system"),
     nextPlan: pick("#n-"),
-    nextKpi: [0,1,2].map((i) => v("#n-kpi-" + i)),
-    nextKdi: [0,1,2].map((i) => v("#n-kdi-" + i))
-  }, TOKEN, WHO], $("#reviewMsg"), ymLabel(YM) + " を保存しました");
+    nextKpi: [0, 1, 2].map((i) => v("#n-kpi-" + i)),
+    nextKdi: [0, 1, 2].map((i) => v("#n-kdi-" + i))
+  };
+}
+const bodyOf = (kind) => (kind === "goal" ? goalBody() : reviewBody());
+
+/* 何も書かれていないか。空のまま記録を作らないための確認です */
+function isBlank(o) {
+  if (o == null) return true;
+  if (typeof o === "string") return o.trim() === "";
+  if (typeof o === "number") return o === 0;
+  if (Array.isArray(o)) return o.every(isBlank);
+  if (typeof o === "object") return Object.keys(o).every((k) => isBlank(o[k]));
+  return false;
+}
+
+function setBadge(text, kind) {
+  const el = $("#autoBadge");
+  if (!el) return;
+  if (!text) { el.hidden = true; return; }
+  el.hidden = false;
+  el.textContent = text;
+  el.className = "autobadge" + (kind ? " " + kind : "");
+}
+
+/* 何か書かれたとき */
+function touched(kind) {
+  PEND[kind] = { who: WHO, key: keyOf(kind) };
+  try {
+    localStorage.setItem(draftKey(kind, WHO, keyOf(kind)),
+      JSON.stringify({ at: Date.now(), body: bodyOf(kind) }));
+  } catch (e) {}
+  setBadge("書いています…");
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(flush, AUTO_WAIT);
+}
+
+/* いま画面にある変更を、送り待ちに積みます。
+   月やメンバーを切り替える前にこれを呼べば、切り替えても中身は失われません */
+function stageAll() {
+  ["goal", "review"].forEach((kind) => {
+    const pend = PEND[kind];
+    if (!pend) return;
+    const body = bodyOf(kind);
+    QUEUE = QUEUE.filter((q) => !(q.kind === kind && q.who === pend.who && q.key === pend.key));
+    QUEUE.push({ kind, who: pend.who, key: pend.key, body });
+    PEND[kind] = null;
+  });
+}
+
+async function flush() {
+  clearTimeout(autoTimer);
+  stageAll();
+  if (sending || !QUEUE.length) return;
+  sending = true;
+  while (QUEUE.length) {
+    const q = QUEUE[0];
+    const tag = q.kind + "|" + q.who + "|" + q.key;
+    const sig = JSON.stringify(q.body);
+    const exists = q.kind === "goal" ? !!goalRec(q.who, q.key) : !!revRec(q.who, q.key);
+    /* 変わっていない、または空のまま新規、のときは送りません */
+    if (LAST[tag] === sig || (!exists && isBlank(q.body))) {
+      QUEUE.shift();
+      clearDraft(q.kind, q.who, q.key);
+      continue;
+    }
+    setBadge("保存しています…");
+    try {
+      DATA = await api(q.kind === "goal" ? "saveGoalSheet" : "saveMonthReview",
+        q.key, q.body, TOKEN, q.who);
+      LAST[tag] = sig;
+      clearDraft(q.kind, q.who, q.key);
+      QUEUE.shift();
+      setBadge("保存しました", "ok");
+      setTimeout(() => {
+        if (!QUEUE.length && !PEND.goal && !PEND.review) setBadge("");
+      }, 2500);
+      /* 入力中なので画面は作り直さず、記入状況だけ更新します */
+      renderHistory();
+      renderMeetRoster();
+    } catch (e) {
+      /* 下書きは残したまま、次の機会にもう一度送ります */
+      setBadge("保存できていません。通信を確かめてください", "bad");
+      break;
+    }
+  }
+  sending = false;
+}
+
+/* 保存ボタン。押せばすぐ送ります */
+async function saveNow(kind) {
+  const msgEl = kind === "goal" ? $("#goalMsg") : $("#reviewMsg");
+  if (!PEND[kind]) PEND[kind] = { who: WHO, key: keyOf(kind) };
+  msgEl.className = "msg";
+  msgEl.textContent = "保存しています…";
+  await flush();
+  const ok = !QUEUE.length;
+  msgEl.className = "msg" + (ok ? "" : " bad");
+  msgEl.textContent = ok
+    ? (kind === "goal" ? GY + "年ぶんを保存しました" : ymLabel(YM) + " を保存しました")
+    : "保存できませんでした。通信を確かめてください";
+  setTimeout(() => { msgEl.textContent = ""; }, 4000);
+  if (ok) renderAll();
+}
+
+$("#saveGoal").addEventListener("click", () => saveNow("goal"));
+$("#saveReview").addEventListener("click", () => saveNow("review"));
+
+/* 入力を見張ります。画面が作り直されても効くように、まとめて受けます */
+document.addEventListener("input", (e) => {
+  const id = (e.target && e.target.id) || "";
+  if (!id) return;
+  if (/^g-/.test(id)) touched("goal");
+  else if (/^(p-|n-|r-|kdie-|kpie-|suc-|f\d+-)/.test(id)) touched("review");
+});
+
+/* タブを閉じる・隠すとき、ほかの画面に移るとき */
+document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+window.addEventListener("pagehide", flush);
+window.addEventListener("beforeunload", (e) => {
+  stageAll();
+  if (QUEUE.length) { e.preventDefault(); e.returnValue = ""; }
 });
 
 $("#copyGoal").addEventListener("click", () => copyText(goalText(), $("#goalMsg")));
@@ -1115,11 +1259,13 @@ $("#addSuc").addEventListener("click", () => {
   if (SUC.length >= 12) return;
   SUC = grabSuccess().concat([""]);
   renderSuccess();
+  touched("review");
 });
 $("#addFail").addEventListener("click", () => {
   if (FAIL.length >= 12) return;
   FAIL = grabFailure().concat([{ what: "", why1: "", why2: "", why3: "", core: "" }]);
   renderFailure();
+  touched("review");
 });
 document.addEventListener("click", (e) => {
   const sd = e.target.closest("[data-sucdel]");
@@ -1127,6 +1273,7 @@ document.addEventListener("click", (e) => {
     SUC = grabSuccess().filter((_, k) => k !== Number(sd.dataset.sucdel));
     if (!SUC.length) SUC = [""];
     renderSuccess();
+    touched("review");
     return;
   }
   const fd = e.target.closest("[data-faildel]");
@@ -1134,10 +1281,12 @@ document.addEventListener("click", (e) => {
     FAIL = grabFailure().filter((_, k) => k !== Number(fd.dataset.faildel));
     if (!FAIL.length) FAIL = [{ what: "", why1: "", why2: "", why3: "", core: "" }];
     renderFailure();
+    touched("review");
     return;
   }
   const tw = e.target.closest("tr[data-who]");
   if (tw) {
+    stageAll(); flush();
     WHO = tw.dataset.who;
     const sel = $("#whoSel");
     if (sel) sel.value = WHO;
@@ -1146,11 +1295,17 @@ document.addEventListener("click", (e) => {
     return;
   }
   const tr = e.target.closest("tr[data-ym]");
-  if (tr) { YM = tr.dataset.ym; renderReview(); renderMeeting(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+  if (tr) {
+    stageAll(); flush();
+    YM = tr.dataset.ym; renderReview(); renderMeeting();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 });
 
 document.addEventListener("change", (e) => {
   const id = e.target.id || "";
+  /* 切り替える前に、いま書いてある内容を送り待ちへ。切り替えても消えません */
+  if (id === "whoSel" || id === "yearSel" || id === "monthSel") { stageAll(); flush(); }
   if (id === "whoSel") { WHO = e.target.value; YM = openingMonth(WHO); renderAll(); return; }
   if (id === "yearSel") { GY = Number(e.target.value); renderGoal(); renderMeeting(); return; }
   if (id === "monthSel") { YM = e.target.value; renderReview(); renderMeeting(); return; }

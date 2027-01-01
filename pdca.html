@@ -71,6 +71,12 @@ input[readonly],.ro{background:#F7F9FC;color:var(--muted)}
 .pill.ok{background:var(--ok-soft);color:var(--ok)}
 .pill.bad{background:var(--shu-soft);color:var(--shu)}
 
+.autobadge{position:fixed;right:14px;bottom:14px;z-index:40;font-size:12px;font-weight:700;
+  padding:8px 14px;border-radius:99px;background:var(--ink);color:#fff;
+  box-shadow:0 4px 14px rgba(23,32,51,.25)}
+.autobadge.ok{background:var(--ok)}
+.autobadge.bad{background:var(--shu)}
+@media print{ .autobadge{display:none!important} }
 .msg{font-size:12px;color:var(--ok)}
 .msg.bad{color:var(--shu)}
 .banner{margin:0 0 14px;padding:10px 12px;border-radius:var(--r);background:var(--warn-soft);color:var(--warn);font-size:13px}
@@ -119,7 +125,7 @@ table.hist tr.on{background:var(--accent-soft)}
   <div class="in">
     <div>
       <h1>振り返り</h1>
-      <div class="sub">鬼速PDCA ・ 画面 p8</div>
+      <div class="sub">鬼速PDCA ・ 画面 p9</div>
     </div>
     <span class="spacer"></span>
     <span class="pill" id="whoPill">読み込み中…</span>
@@ -128,6 +134,8 @@ table.hist tr.on{background:var(--accent-soft)}
     <button class="ghostbtn" id="logout">ログアウト</button>
   </div>
 </header>
+
+<div class="autobadge" id="autoBadge" hidden></div>
 
 <main>
   <div class="banner" id="banner" hidden></div>
@@ -195,7 +203,7 @@ table.hist tr.on{background:var(--accent-soft)}
     <label class="f"><span class="lbl">KPI ②</span><textarea id="kpi-1" rows="2"></textarea></label>
     <label class="f"><span class="lbl">KPI ③</span><textarea id="kpi-2" rows="2"></textarea></label>
     <div class="row">
-      <button class="btn ghost" id="saveMonth">今月のPLAN（月間）・KPIを保存</button>
+      <button class="btn ghost" id="saveMonth">いま保存する</button>
       <span class="msg" id="monthMsg"></span>
     </div>
 
@@ -261,7 +269,7 @@ table.hist tr.on{background:var(--accent-soft)}
     <h2>◉仕組み化</h2>
     <textarea id="system" rows="4"></textarea>
     <div class="row" style="margin-top:14px">
-      <button class="btn" id="saveWeek">この週の振り返りを保存</button>
+      <button class="btn" id="saveWeek">いま保存する</button>
       <span class="msg" id="weekMsg"></span>
     </div>
   </div>
@@ -278,7 +286,7 @@ table.hist tr.on{background:var(--accent-soft)}
 /* ══════════════════════════════════════════
    振り返り（鬼速PDCA）
    営業ログと同じログイン・同じデータを使います。
-   画面 p8
+   画面 p9
    ══════════════════════════════════════════ */
 const API_URL = "https://script.google.com/macros/s/AKfycbynWR39HbLwEv7y-wv-otaoXSf4ApaLzSLK9loCrCP1rkF0e1C483fO-cnoM1bIocFinA/exec";
 const TOKEN_KEY = "craft-sales-token";
@@ -458,8 +466,23 @@ function weekendResult(name, mon) {
 }
 
 /* ── 保存されているもの ──────────────────────── */
-const monthRec = (who, ym) => (((DATA.pdcaMonth || {})[ym] || {})[who]) || null;
-const weekRec = (who, mon) => (((DATA.pdca || {})[who] || {})[mon]) || null;
+const monthRecRaw = (who, ym) => (((DATA.pdcaMonth || {})[ym] || {})[who]) || null;
+const weekRecRaw = (who, mon) => (((DATA.pdca || {})[who] || {})[mon]) || null;
+
+/* まだサーバーに届いていない下書き。保存済みの記録と同じ形で返します */
+function draftOf(kind, who, key) {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(draftKey(kind, who, key)) || "null"); } catch (e) {}
+  if (!d || !d.body) return null;
+  const rec = kind === "month" ? monthRecRaw(who, key) : weekRecRaw(who, key);
+  const at = rec ? Number(rec.updatedAt || 0) : 0;
+  if (!(Number(d.at) > at + 1500)) { clearDraft(kind, who, key); return null; }
+  /* コメントは下書きに入れないので、保存済みのものを残します */
+  return Object.assign({}, rec || {}, d.body);
+}
+/* 下書きのほうが新しければ、そちらを使います */
+const monthRec = (who, ym) => draftOf("month", who, ym) || monthRecRaw(who, ym);
+const weekRec = (who, mon) => draftOf("week", who, mon) || weekRecRaw(who, mon);
 /* 営業ログ側で決めた月間目標（PLANの初期値に使います） */
 function logTarget(who, ym) {
   const own = ((DATA.monthTargets || {})[ym] || {})[who] || {};
@@ -822,7 +845,136 @@ function sheetText() {
   return L.join("\n");
 }
 
-/* ── 保存 ───────────────────────────────── */
+/* ── 自動保存 ──────────────────────────────
+   保存ボタンを押さなくても、書いたところは残ります。
+   目標設定・振り返り画面（goal.html）と同じ作りです。
+   ・打つたびに、この端末に下書きとして残します（すぐ・通信なし）
+   ・手が止まって6秒たつと、サーバーに保存します
+   ・タブを閉じる・隠す、週やメンバーを変えるときにも保存します
+   ══════════════════════════════════════════ */
+const AUTO_WAIT = 6000;
+let autoTimer = null;
+let PEND = { month: null, week: null };
+let QUEUE = [];
+let LAST = {};
+let sending = false;
+
+const draftKey = (kind, who, key) => "craft-pdca-draft:" + kind + ":" + who + ":" + key;
+const keyOf = (kind) => (kind === "month" ? ymOf(satOfWeek(WEEK)) : WEEK);
+function clearDraft(kind, who, key) {
+  try { localStorage.removeItem(draftKey(kind, who, key)); } catch (e) {}
+}
+
+function monthBody() {
+  const ym = ymOf(satOfWeek(WEEK));
+  const m = monthRecRaw(WHO, ym) || seedOf(WHO, ym) || { kdi: ["", "", ""] };
+  return {
+    plan: { apo: n0($("#mp-apo").value), shodan: n0($("#mp-shodan").value), kanko: n0($("#mp-kanko").value) },
+    kpi: [0, 1, 2].map((i) => $("#kpi-" + i).value),
+    /* 月のKDIは、週で上書きされる前の「月初に決めたもの」として残します */
+    kdi: m.kdi
+  };
+}
+function weekBody() {
+  const res = window.__res || {};
+  return {
+    kdi: [0, 1, 2].map((i) => $("#kdi-" + i).value),
+    kgi: { apo: n0($("#kgi-apo").value), shodan: n0($("#kgi-shodan").value),
+      kanko: n0($("#kgi-kanko").value), rate: n0($("#kgi-rate").value) },
+    result: { apo: n0(res.apo), shodan: n0(res.shodan), kanko: n0(res.kanko), rate: n0(res.rate) },
+    kdiEval: [0, 1, 2].map((i) => $("#kdie-" + i).value),
+    kpiEval: [0, 1, 2].map((i) => $("#kpie-" + i).value),
+    newKpi: $("#newKpi").value,
+    success: grabSuccess(),
+    growth: $("#growth").value,
+    failure: grabFailure(),
+    fix: $("#fix").value,
+    nextFix: $("#nextFix").value,
+    nextGrow: $("#nextGrow").value,
+    system: $("#system").value
+  };
+}
+const bodyOf = (kind) => (kind === "month" ? monthBody() : weekBody());
+
+/* 何も書かれていないか。空のまま記録を作らないための確認です */
+function isBlank(o) {
+  if (o == null) return true;
+  if (typeof o === "string") return o.trim() === "";
+  if (typeof o === "number") return o === 0;
+  if (Array.isArray(o)) return o.every(isBlank);
+  if (typeof o === "object") return Object.keys(o).every((k) => isBlank(o[k]));
+  return false;
+}
+
+function setBadge(text, kind) {
+  const el = $("#autoBadge");
+  if (!el) return;
+  if (!text) { el.hidden = true; return; }
+  el.hidden = false;
+  el.textContent = text;
+  el.className = "autobadge" + (kind ? " " + kind : "");
+}
+
+function touched(kind) {
+  PEND[kind] = { who: WHO, key: keyOf(kind) };
+  try {
+    localStorage.setItem(draftKey(kind, WHO, keyOf(kind)),
+      JSON.stringify({ at: Date.now(), body: bodyOf(kind) }));
+  } catch (e) {}
+  setBadge("書いています…");
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(flush, AUTO_WAIT);
+}
+
+/* 週やメンバーを切り替える前に、いまの中身を送り待ちへ積みます */
+function stageAll() {
+  ["month", "week"].forEach((kind) => {
+    const pend = PEND[kind];
+    if (!pend) return;
+    const body = bodyOf(kind);
+    QUEUE = QUEUE.filter((q) => !(q.kind === kind && q.who === pend.who && q.key === pend.key));
+    QUEUE.push({ kind, who: pend.who, key: pend.key, body });
+    PEND[kind] = null;
+  });
+}
+
+async function flush() {
+  clearTimeout(autoTimer);
+  stageAll();
+  if (sending || !QUEUE.length) return;
+  sending = true;
+  while (QUEUE.length) {
+    const q = QUEUE[0];
+    const tag = q.kind + "|" + q.who + "|" + q.key;
+    const sig = JSON.stringify(q.body);
+    const exists = q.kind === "month" ? !!monthRecRaw(q.who, q.key) : !!weekRecRaw(q.who, q.key);
+    if (LAST[tag] === sig || (!exists && isBlank(q.body))) {
+      QUEUE.shift();
+      clearDraft(q.kind, q.who, q.key);
+      continue;
+    }
+    setBadge("保存しています…");
+    try {
+      DATA = await api(q.kind === "month" ? "savePdcaMonth" : "savePdcaWeek",
+        q.key, q.body, TOKEN, q.who);
+      LAST[tag] = sig;
+      clearDraft(q.kind, q.who, q.key);
+      QUEUE.shift();
+      setBadge("保存しました", "ok");
+      setTimeout(() => {
+        if (!QUEUE.length && !PEND.month && !PEND.week) setBadge("");
+      }, 2500);
+      /* 入力中なので画面は作り直さず、記入状況だけ更新します */
+      if (typeof renderHistory === "function") renderHistory();
+    } catch (e) {
+      setBadge("保存できていません。通信を確かめてください", "bad");
+      break;
+    }
+  }
+  sending = false;
+}
+
+/* コメントなど、すぐ送りたいもの */
 async function save(fn, args, msgEl, okText) {
   if (BUSY) return;
   BUSY = true;
@@ -840,34 +992,41 @@ async function save(fn, args, msgEl, okText) {
   BUSY = false;
 }
 
-$("#saveMonth").addEventListener("click", () => {
-  const ym = ymOf(satOfWeek(WEEK));
-  const m = monthRec(WHO, ym) || seedOf(WHO, ym) || { kdi: ["", "", ""] };
-  save("savePdcaMonth", [ym, {
-    plan: { apo: n0($("#mp-apo").value), shodan: n0($("#mp-shodan").value), kanko: n0($("#mp-kanko").value) },
-    kpi: [0, 1, 2].map((i) => $("#kpi-" + i).value),
-    /* 月のKDIは、週で上書きされる前の「月初に決めたもの」として残します */
-    kdi: m.kdi
-  }, TOKEN, WHO], $("#monthMsg"), Number(ym.slice(5)) + "月ぶんを保存しました");
+/* 保存ボタン。押せばすぐ送ります */
+async function saveNow(kind) {
+  const msgEl = kind === "month" ? $("#monthMsg") : $("#weekMsg");
+  if (!PEND[kind]) PEND[kind] = { who: WHO, key: keyOf(kind) };
+  msgEl.className = "msg";
+  msgEl.textContent = "保存しています…";
+  await flush();
+  const ok = !QUEUE.length;
+  msgEl.className = "msg" + (ok ? "" : " bad");
+  msgEl.textContent = ok
+    ? (kind === "month"
+        ? Number(ymOf(satOfWeek(WEEK)).slice(5)) + "月ぶんを保存しました"
+        : weekLabel(WEEK) + " を保存しました")
+    : "保存できませんでした。通信を確かめてください";
+  setTimeout(() => { msgEl.textContent = ""; }, 4000);
+  if (ok) renderAll();
+}
+
+$("#saveMonth").addEventListener("click", () => saveNow("month"));
+$("#saveWeek").addEventListener("click", () => saveNow("week"));
+
+/* 入力を見張ります */
+document.addEventListener("input", (e) => {
+  const id = (e.target && e.target.id) || "";
+  if (!id) return;
+  if (/^(mp-|kpi-)/.test(id)) touched("month");
+  else if (/^(kdi-|kgi-|kdie-|kpie-|suc-|f\d+-)/.test(id) ||
+    ["newKpi", "growth", "fix", "nextFix", "nextGrow", "system"].indexOf(id) >= 0) touched("week");
 });
 
-$("#saveWeek").addEventListener("click", () => {
-  const res = window.__res || {};
-  save("savePdcaWeek", [WEEK, {
-    kdi: [0, 1, 2].map((i) => $("#kdi-" + i).value),
-    kgi: { apo: n0($("#kgi-apo").value), shodan: n0($("#kgi-shodan").value), kanko: n0($("#kgi-kanko").value), rate: n0($("#kgi-rate").value) },
-    result: { apo: n0(res.apo), shodan: n0(res.shodan), kanko: n0(res.kanko), rate: n0(res.rate) },
-    kdiEval: [0, 1, 2].map((i) => $("#kdie-" + i).value),
-    kpiEval: [0, 1, 2].map((i) => $("#kpie-" + i).value),
-    newKpi: $("#newKpi").value,
-    success: grabSuccess(),
-    growth: $("#growth").value,
-    failure: grabFailure(),
-    fix: $("#fix").value,
-    nextFix: $("#nextFix").value,
-    nextGrow: $("#nextGrow").value,
-    system: $("#system").value
-  }, TOKEN, WHO], $("#weekMsg"), weekLabel(WEEK) + " を保存しました");
+document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+window.addEventListener("pagehide", flush);
+window.addEventListener("beforeunload", (e) => {
+  stageAll();
+  if (QUEUE.length) { e.preventDefault(); e.returnValue = ""; }
 });
 
 $("#addCmt").addEventListener("click", () => {
@@ -888,11 +1047,13 @@ $("#addSuc").addEventListener("click", () => {
   if (SUC.length >= 12) return;
   SUC = grabSuccess().concat([""]);
   renderSuccess();
+  touched("week");
 });
 $("#addFail").addEventListener("click", () => {
   if (FAIL.length >= 12) return;
   FAIL = grabFailure().concat([{ what: "", why1: "", why2: "", why3: "", core: "" }]);
   renderFailure();
+  touched("week");
 });
 document.addEventListener("click", (e) => {
   const sd = e.target.closest("[data-sucdel]");
@@ -901,6 +1062,7 @@ document.addEventListener("click", (e) => {
     SUC = grabSuccess().filter((_, k) => k !== i);
     if (!SUC.length) SUC = [""];
     renderSuccess();
+    touched("week");
     return;
   }
   const fd = e.target.closest("[data-faildel]");
@@ -909,6 +1071,7 @@ document.addEventListener("click", (e) => {
     FAIL = grabFailure().filter((_, k) => k !== i);
     if (!FAIL.length) FAIL = [{ what: "", why1: "", why2: "", why3: "", core: "" }];
     renderFailure();
+    touched("week");
   }
 });
 
@@ -923,17 +1086,21 @@ $("#copyBtn").addEventListener("click", async () => {
   setTimeout(() => { $("#copyMsg").textContent = ""; }, 3000);
 });
 
-$("#weekSel").addEventListener("change", (e) => { WEEK = e.target.value; renderAll(); });
+$("#weekSel").addEventListener("change", (e) => {
+  stageAll(); flush();
+  WEEK = e.target.value; renderAll();
+});
 ["#mp-apo", "#mp-shodan", "#mp-kanko"].forEach((id) =>
   $(id).addEventListener("change", () => { if (!monthRec(WHO, ymOf(satOfWeek(WEEK)))) renderKgiAndResult(); }));
 document.addEventListener("change", (e) => {
-  if (e.target.id === "whoSel") { WHO = e.target.value; renderAll(); }
+  if (e.target.id === "whoSel") { stageAll(); flush(); WHO = e.target.value; renderAll(); }
   /* KDIを直したら、評価の左に出ている中身だけを合わせます（書きかけは消しません） */
   if (/^kdi-[012]$/.test(e.target.id || "")) refreshKdiSource();
 });
 $("#histTable").addEventListener("click", (e) => {
   const tr = e.target.closest("tr[data-week]");
   if (!tr) return;
+  stageAll(); flush();
   WEEK = tr.dataset.week;
   renderAll();
   window.scrollTo({ top: 0, behavior: "smooth" });

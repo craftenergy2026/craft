@@ -963,9 +963,134 @@ function renderMeetRoster() {
     }).join("") + "</tbody>";
 }
 
+/* 面談シートのコピー。記載例と同じように、見出しと改行で読みやすく整えます */
 function meetingText() {
-  const t = $("#meetBody").innerText || "";
-  return "【面談シート】" + WHO + "　" + ymLabel(YM) + "\n\n" + t;
+  const y = String(GY);
+  const g = curGoal();
+  const rec = curRev();
+  const res = monthResult(WHO, YM);
+  const p = planOf(WHO, YM).p;
+  const L = [];
+
+  const head = (t) => { L.push("", "◉" + t, ""); };
+  const item = (label, body) => {
+    const t = String(body == null ? "" : body).trim();
+    L.push("○" + label);
+    L.push(t || "（未記入）");
+    L.push("");
+  };
+  const row = (label, plan, act, unit) => {
+    const u = unit || "";
+    L.push("・" + label + "：目標 " + r1(plan) + u + "　／　実績 " + r1(act) + u +
+      (n0(plan) > 0 ? "　／　達成率 " + pct(act, plan) + "%" : ""));
+  };
+
+  L.push("【面談シート】");
+  L.push(WHO + "　" + ymLabel(YM) + "の振り返り　／　目標設定シート " + y + "年");
+
+  head("1. 在り方とビジョン（" + y + "年）");
+  item("どういう状態になっていたいか ①", g ? g.want[0] : "");
+  item("どういう状態になっていたいか ②", g ? g.want[1] : "");
+  item("いつまでに", g ? g.when : "");
+  item("なぜそうなっていたいのか", g ? g.why : "");
+
+  head("2. 目標");
+  item("将来目標（定性）", g ? g.future : "");
+  item("半年テーマ（定性）", g ? g.half : "");
+  item("3ヶ月テーマ（定量）", g ? g.q3num : "");
+  item("3ヶ月テーマ（定性）", g ? g.q3text : "");
+
+  head("3. " + monNum(YM) + "月の数字");
+  row("出勤数", p.shukkin, res.shukkin);
+  row("対応数", p.taio, res.taio);
+  row("アプ数", p.apu, res.apu);
+  row("アポ数", p.apo, res.apo);
+  row("商談数", p.shodan, res.shodan);
+  row("完工数", p.kanko, res.kanko);
+  row("商談アポ率", p.rate, res.rate, "%");
+  L.push("・対応アプ率：実績 " + res.taioApu + "%");
+  L.push("・アプアポ率：実績 " + res.apuApo + "%");
+  L.push("");
+
+  /* 内訳。全体を100%としたときの割合と、前の月との差 */
+  const prev = monthResult(WHO, ymPlus(YM, -1));
+  const base = n0(res.taio) || n0(res.phInter);
+  const pbase = n0(prev.taio) || n0(prev.phInter);
+  const gap = (a, b) => {
+    if (!(base > 0) || !(pbase > 0)) return "";
+    const d = Math.round((a - b) * 10) / 10;
+    return "　前月差 " + (d === 0 ? "±0" : (d > 0 ? "+" : "") + d);
+  };
+  L.push("○内訳（全体 " + base + " を100%として）");
+  [["インターホン", res.phInter, prev.phInter], ["フロント", res.phFront, prev.phFront],
+   ["対象確認", res.phTarget, prev.phTarget], ["ニーズ", res.phNeeds, prev.phNeeds],
+   ["アプ", res.phApu, prev.phApu], ["アポ", res.phApo, prev.phApo]]
+    .forEach(([k, x, px]) => {
+      const a = base > 0 ? pct(x, base) : 0, b = pbase > 0 ? pct(px, pbase) : 0;
+      L.push("・" + k + "：" + x + "件（" + a + "%）" + gap(a, b));
+    });
+  L.push("");
+
+  head("4. KPI・KDIと、その評価");
+  let any = false;
+  [0, 1, 2].forEach((i) => {
+    const kpi = rec ? (rec.kpi[i] || "") : "";
+    const kdi = rec ? (rec.kdi[i] || "") : "";
+    if (!String(kpi).trim() && !String(kdi).trim()) return;
+    any = true;
+    item("KPI" + MARK(i), kpi);
+    item("KPI" + MARK(i) + " の評価", rec ? rec.kpiEval[i] : "");
+    item("KDI" + MARK(i), kdi);
+    item("KDI" + MARK(i) + " の評価", rec ? rec.kdiEval[i] : "");
+  });
+  if (!any) L.push("（KPI・KDIがまだ書かれていません）", "");
+  item("新規KPI", rec ? rec.newKpi : "");
+
+  head("5. 成功要因と失敗要因");
+  const suc = ((rec && rec.success) || []).filter((t) => String(t).trim());
+  if (suc.length) suc.forEach((t, i) => item("成功要因 " + MARK(i), t));
+  else L.push("○成功要因", "（未記入）", "");
+  item("伸長策", rec ? rec.growth : "");
+  const fail = ((rec && rec.failure) || [])
+    .filter((f) => String(f.what || "").trim() || String(f.core || "").trim());
+  if (fail.length) {
+    fail.forEach((f, i) => {
+      L.push("○失敗要因 " + MARK(i));
+      L.push(String(f.what || "").trim() || "（未記入）");
+      L.push("why1 ▼ " + (String(f.why1 || "").trim() || "（未記入）"));
+      L.push("why2 ▼ " + (String(f.why2 || "").trim() || "（未記入）"));
+      L.push("why3 ▼ " + (String(f.why3 || "").trim() || "（未記入）"));
+      L.push("本質課題 → " + (String(f.core || "").trim() || "（未記入）"));
+      L.push("");
+    });
+  } else {
+    L.push("○失敗要因", "（未記入）", "");
+  }
+  item("改善策", rec ? rec.fix : "");
+
+  head("6. 次ACTION・仕組み化");
+  item("改善策（次回のKDI）", rec ? rec.nextFix : "");
+  item("伸長策（次回のKDI）", rec ? rec.nextGrow : "");
+  item("仕組み化", rec ? rec.system : "");
+
+  const np = planFrom(rec, "nextPlan");
+  const nm = monNum(ymPlus(YM, 1));
+  head("7. " + nm + "月の目標");
+  const per = (val) => (np.shukkin > 0 ? "（1日平均 " + r1(val / np.shukkin) + "）" : "");
+  L.push("・出勤数：" + r1(np.shukkin));
+  L.push("・対応数：" + r1(np.taio) + per(np.taio));
+  L.push("・アプ数：" + r1(np.apu) + per(np.apu));
+  L.push("・アポ数：" + r1(np.apo) + per(np.apo));
+  L.push("・商談数：" + r1(np.shodan));
+  L.push("・完工数：" + r1(np.kanko));
+  L.push("・商談アポ率：" + r1(np.rate) + "%");
+  L.push("");
+  item("内訳・前提", np.note);
+  [0, 1, 2].forEach((i) => item("来月のKPI " + MARK(i), rec ? ((rec.nextKpi || [])[i] || "") : ""));
+  [0, 1, 2].forEach((i) => item("来月のKDI " + MARK(i), rec ? ((rec.nextKdi || [])[i] || "") : ""));
+
+  /* 空行が3つ以上続かないように整えます */
+  return L.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
 }
 
 function renderAll() {
@@ -1016,7 +1141,7 @@ function reviewText() {
   const dLabel = (a, b) => {
     if (!(base > 0) || !(pbase > 0)) return "";
     const d = Math.round((a - b) * 10) / 10;
-    return "　前月差 " + (d > 0 ? "+" : "") + d;
+    return "　前月差 " + (d === 0 ? "±0" : (d > 0 ? "+" : "") + d);
   };
   L.push("", "内訳（全体 " + base + " を100%として）");
   [["インターホン", res.phInter, pr.phInter], ["フロント", res.phFront, pr.phFront],

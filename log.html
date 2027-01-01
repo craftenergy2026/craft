@@ -290,6 +290,27 @@ const TODAY = {
   iso: `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, "0")}-${String(NOW.getDate()).padStart(2, "0")}`,
 };
 
+/* 日報の日付は「12/5」のように年を持っていません。
+   記録のid（作られたときのミリ秒）から、その日報がどの年のものかを割り出します。
+   年末年始に前年ぶん・翌年ぶんを入れた場合も直します。
+   これから入る日報には year を持たせるので、次からはそれを見ます。 */
+function yearOfLog(l) {
+  const y0 = Number((l || {}).year);
+  if (y0 > 2000) return y0;
+  const t = Number(String((l || {}).id || "").replace(/^L/, "").slice(0, 13));
+  const m = Number(String((l || {}).date || "").split("/")[0]);
+  if (!(t > 1600000000000 && t < 4000000000000) || !m) return PERIOD.year;
+  const d = new Date(t);
+  let y = d.getFullYear();
+  const cm = d.getMonth() + 1;
+  if (m === 12 && cm <= 2) y -= 1;        /* 年が明けてから、前年12月ぶんを入れた */
+  else if (m <= 2 && cm === 12) y += 1;   /* 年末に、翌年1月ぶんを先に入れた */
+  return y;
+}
+
+/* 対象年の受け渡し。対象月セレクトから使います */
+const YEARS = { list: [], year: 0, set: () => {} };
+
 const DEFAULT_GOAL = {
   shodanApoRate: 20,
   shodanKankoRate: 29,
@@ -1325,17 +1346,28 @@ function BranchSelect({ branch, setBranch }) {
 /* 対象月セレクト */
 function MonthSelect({ month, setMonth, months }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <CalendarDays size={16} style={{ color: NAVY }} />
       <span className="whitespace-nowrap text-xs font-medium text-slate-600">対象月</span>
+      {YEARS.list.length > 1 && (
+        <select
+          value={YEARS.year}
+          onChange={(e) => YEARS.set(Number(e.target.value))}
+          className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-semibold text-slate-800 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+        >
+          {YEARS.list.map((y) => (
+            <option key={y} value={y}>{y}年</option>
+          ))}
+        </select>
+      )}
       <select
         value={month}
         onChange={(e) => setMonth(Number(e.target.value))}
-        className="max-w-[11rem] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+        className="max-w-[9rem] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-800 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
       >
         {months.map((x) => (
           <option key={x.m} value={x.m}>
-            {PERIOD.year}年{x.m}月{x.hasData ? "" : "（未登録）"}
+            {x.m}月{x.hasData ? "" : "（未登録）"}
           </option>
         ))}
       </select>
@@ -9708,7 +9740,46 @@ function App() {
   const queue = useRef(Promise.resolve());
   const busy = useRef(false);
 
-  const { logs, goal, editPolicy } = shared;
+  const { goal, editPolicy } = shared;
+
+  /* 対象年。日報のある年を並べ、今年に日報がなければ一番新しい年を出します */
+  const [year, setYear] = useState(null);
+  const allLogsRaw = shared.logs || [];
+  /* 日報のある年。今年はまだ日報がなくても、入力できるように必ず入れます */
+  const dataYears = useMemo(() => {
+    const seen = {};
+    allLogsRaw.forEach((l) => { seen[yearOfLog(l)] = true; });
+    return Object.keys(seen).map(Number).sort((a, b) => b - a);
+  }, [allLogsRaw]);
+  const yearList = useMemo(() => {
+    const seen = {};
+    dataYears.forEach((y) => { seen[y] = true; });
+    seen[NOW.getFullYear()] = true;
+    return Object.keys(seen).map(Number).sort((a, b) => b - a);
+  }, [dataYears]);
+  const activeYear = useMemo(() => {
+    if (year) return year;
+    const thisY = NOW.getFullYear();
+    /* 今年の日報がまだ1件もなければ、日報のある一番新しい年を開きます */
+    if (dataYears.indexOf(thisY) >= 0) return thisY;
+    return dataYears[0] || thisY;
+  }, [year, dataYears]);
+  /* 曜日や週の区切りを、この年で計算させます */
+  PERIOD.year = activeYear;
+  PERIOD.label = `${activeYear}年${PERIOD.month}月`;
+  YEARS.list = yearList;
+  YEARS.year = activeYear;
+  YEARS.set = setYear;
+  const logs = useMemo(
+    () => allLogsRaw.filter((l) => yearOfLog(l) === activeYear),
+    [allLogsRaw, activeYear]
+  );
+  /* 去年を開いたときは、日報のある一番新しい月を出します */
+  useEffect(() => {
+    if (activeYear === NOW.getFullYear()) { setMonth(PERIOD.month); return; }
+    const ms = logs.map((l) => monthOf(l.date)).filter(Boolean);
+    if (ms.length) setMonth(Math.max(...ms));
+  }, [activeYear]);
   /* チーム成績は、チームリーダー本人と森野が見られます */
   const canSeeTeam = canSeeTeamStats(me);
   const navAllowed = (x) =>
@@ -9862,7 +9933,8 @@ function App() {
   }, [me, token, syncMs]);
 
   /* 各種操作 */
-  const onSaveLog = (entry) => run("upsertLog", entry, token);
+  const onSaveLog = (entry) =>
+    run("upsertLog", { ...entry, year: Number(entry.year) || activeYear }, token);
   const onDeleteLog = (id) => run("deleteLog", id, token);
   const onPatchDeal = (id, patch) => run("patchDeal", id, patch, token);
   const onSaveSettings = (patch) => run("saveSettings", patch, token);
@@ -9879,9 +9951,13 @@ function App() {
     const dow = ["日", "月", "火", "水", "木", "金", "土"][new Date(iso).getDay()];
     const exists = logs.some((l) => l.name === name && l.date === date);
     const promise = run("upsertLog", {
-      id: exists ? logs.find((l) => l.name === name && l.date === date).id : "",
+      /* 年をまたぐと「12/5」が重なるので、新しい日報には必ずこちらでidを付けます */
+      id: exists
+        ? logs.find((l) => l.name === name && l.date === date).id
+        : "L" + Date.now() + Math.floor(Math.random() * 1000),
       date,
       dow,
+      year: Number(iso.slice(0, 4)),
       name,
       taio: 0,
       apu: 0,
@@ -9980,7 +10056,7 @@ function App() {
         <div className="px-7 py-8">
           <span className="text-xl font-bold tracking-wide text-white">Craft energy</span>
           <p className="mt-1 text-xs tracking-widest text-blue-200/70">SALES PLATFORM</p>
-          <p className="mt-1 text-[10px] text-blue-200/50">画面 v139</p>
+          <p className="mt-1 text-[10px] text-blue-200/50">画面 v140</p>
         </div>
 
         <nav className="mt-2 flex-1 space-y-1 pr-4">
